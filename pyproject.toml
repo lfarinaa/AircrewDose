@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aircrewdose"
+version = "0.1.0"
+description = "Cosmic radiation dose of a flight, with live space weather"
+requires-python = ">=3.10"
+dependencies = ["numpy", "pandas", "requests", "scipy"]
+
+[project.scripts]
+aircrewdose = "aircrewdose.commandLine:main"
+
+[tool.setuptools.package-data]
+aircrewdose = ["webPage.html"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
