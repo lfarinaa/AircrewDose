@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aircrew dose</title>
+<style>
+:root{--ink:#1c2733;--soft:#5c6b7a;--line:#d5dce3;--paper:#fff;--ground:#f3f6f8;--mark:#0b6e99}
+@media(prefers-color-scheme:dark){:root{--ink:#e8edf2;--soft:#9aa9b8;--line:#34414e;--paper:#1b242d;--ground:#12181e;--mark:#5bb8e0}}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 16px}h1{font-size:1.5rem;margin:0 0 18px}
+form,section{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:18px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}label{font-size:.85rem;color:var(--soft);display:block}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--ground);border:1px solid var(--line);border-radius:5px;padding:7px;margin-top:3px}
+input[type=checkbox]{width:auto}button{font:inherit;font-weight:600;background:var(--mark);color:var(--paper);border:0;border-radius:5px;padding:9px 20px;margin-top:14px;cursor:pointer}
+details{margin-top:12px}summary{cursor:pointer;color:var(--soft)}.dose{font-size:2.6rem;font-weight:650}.dose small{font-size:1rem;color:var(--soft);font-weight:400}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 18px;margin:12px 0}dt{color:var(--soft)}dd{margin:0;font-variant-numeric:tabular-nums}
+svg{width:100%;height:auto}svg text{fill:var(--soft);font-size:12px}.error{color:#c0392b}
+</style></head><body><main><h1>Cosmic radiation dose of a flight</h1>
+<form id="flightForm"><div class="fields">
+<label>Departure (ICAO or IATA)<input name="departure" placeholder="MAD"></label><label>Arrival<input name="arrival" placeholder="JFK"></label>
+<label>Take-off (UTC)<input name="time" type="datetime-local"></label><label>Duration (h), optional<input name="duration" type="number" step="0.1" min="0.2"></label>
+<label>Cruise flight level, optional<input name="level" type="number" min="50" max="600"></label><label>Aircraft mass (t)<input name="mass" type="number" value="245" min="1" max="999"></label>
+<label>Sex, optional<select name="sex"><option value=""></option><option>female</option><option>male</option></select></label>
+<label>Pregnant<br><input name="pregnant" type="checkbox"></label></div>
+<details><summary>Use the flown path instead of an assumed one</summary><label>CSV file with the columns time, latitude, longitude, altitude (feet)<input id="pathFile" type="file" accept=".csv"></label></details>
+<button>Compute dose</button></form><section id="result" hidden></section></main>
+<script>
+const form=document.getElementById("flightForm"),result=document.getElementById("result");
+form.time.value=new Date().toISOString().slice(0,16);
+const addElement=(parent,tag,text,className)=>{const element=document.createElement(tag);if(text!==undefined)element.textContent=text;if(className)element.className=className;parent.append(element);return element};
+function drawChart(profile){
+  const width=900,height=280,left=48,right=56,top=14,bottom=36,namespace="http://www.w3.org/2000/svg";
+  const svg=document.createElementNS(namespace,"svg");svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
+  const lastHour=profile.hours.at(-1),highestRate=Math.max(...profile.doseRate)*1.1,highestAltitude=Math.max(...profile.altitude)*1.1;
+  const toX=hour=>left+(width-left-right)*hour/lastHour,toY=(value,highest)=>height-bottom-(height-top-bottom)*Math.max(value,0)/highest;
+  const add=(name,attributes,text)=>{const node=document.createElementNS(namespace,name);for(const key in attributes)node.setAttribute(key,attributes[key]);if(text)node.textContent=text;svg.append(node)};
+  const points=(values,highest)=>values.map((value,index)=>`${toX(profile.hours[index]).toFixed(1)},${toY(value,highest).toFixed(1)}`).join(" ");
+  add("polyline",{points:points(profile.altitude,highestAltitude),fill:"none",stroke:"var(--soft)","stroke-width":1.5,"stroke-dasharray":"5 4"});
+  add("polyline",{points:points(profile.doseRate,highestRate),fill:"none",stroke:"var(--mark)","stroke-width":2.5});
+  add("line",{x1:left,x2:width-right,y1:height-bottom,y2:height-bottom,stroke:"var(--line)"});
+  for(const part of [0,.5,1]){const rate=highestRate/1.1*part,feet=highestAltitude/1.1*part;
+    add("text",{x:left-6,y:toY(rate,highestRate)+4,"text-anchor":"end"},rate.toFixed(1));add("text",{x:width-right+6,y:toY(feet,highestAltitude)+4},(feet/1000).toFixed(0)+" kft");
+    add("text",{x:toX(lastHour*part),y:height-bottom+16,"text-anchor":"middle"},(lastHour*part).toFixed(1)+" h")}
+  add("text",{x:left,y:height-4},"Solid: dose rate (µSv/h). Dashed: altitude.");return svg}
+form.addEventListener("submit",async event=>{event.preventDefault();result.hidden=false;result.replaceChildren(document.createTextNode("Reading space weather and computing…"));
+  const fields=Object.fromEntries(new FormData(form)),file=document.getElementById("pathFile").files[0];fields.pregnant=form.pregnant.checked;if(file)fields.pathCsv=await file.text();
+  try{const answer=await(await fetch("/dose",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(fields)})).json();result.replaceChildren();
+    if(answer.error){addElement(result,"p",answer.error,"error");return}
+    const dose=addElement(result,"div",answer.effectiveDose.toFixed(1)+" µSv ","dose");addElement(dose,"small","effective dose, standard uncertainty about "+answer.uncertainty.toFixed(1)+" µSv");
+    addElement(result,"div",answer.path);const list=addElement(result,"dl"),row=(name,value)=>{addElement(list,"dt",name);addElement(list,"dd",value)};
+    row("Galactic cosmic rays",answer.galacticDose.toFixed(1)+" µSv");row("Solar particles",answer.solarDose===null?"not assessed":answer.solarDose.toFixed(2)+" µSv");
+    row("Ambient dose equivalent",answer.ambientDose.toFixed(1)+" µSv (galactic)");if(answer.sexSpecificDose!==null)row("Estimate for a "+answer.sex+" body",answer.sexSpecificDose.toFixed(1)+" µSv, not the regulatory quantity");
+    if(answer.pregnant)row("Share of the 1 mSv limit for the unborn child",(answer.effectiveDose/10).toFixed(1)+" %");
+    row("Solar activity index",answer.solarActivityIndex.toFixed(0)+" MV, "+answer.solarActivitySource);if(answer.highestKp!==null)row("Highest Kp",answer.highestKp.toFixed(1));
+    result.append(drawChart(answer.profile));for(const note of answer.notes)addElement(result,"p","Note: "+note)
+  }catch(problem){result.replaceChildren();addElement(result,"p","The calculation failed: "+problem.message,"error")}});
+</script></body></html>
