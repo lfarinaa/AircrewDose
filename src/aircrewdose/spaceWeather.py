@@ -1,0 +1,161 @@
+"""Space weather for the time of a flight: solar activity from the Oulu neutron monitor, geomagnetic activity (Kp) from GFZ
+Potsdam, and solar protons from the GOES satellites."""
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from io import StringIO
+
+import numpy as np
+import pandas as pd
+import requests
+
+from .galacticDose import galacticDoseRates
+from .geomagnetism import readParmaGrid
+from .paths import cacheFolder, parmaFolder
+
+neutronMonitorAddress = "https://www.nmdb.eu/nest/draw_graph.php"  # Neutron Monitor Database (NMDB), non-commercial use
+kpAddress = "https://kp.gfz.de/app/json/"  # GFZ Potsdam, CC BY 4.0 (Matzka et al. 2021, https://doi.org/10.1029/2020SW002641)
+goesAddress = "https://services.swpc.noaa.gov/json/goes/primary/"  # United States National Oceanic and Atmospheric Administration
+requestHeaders = {"User-Agent": "Mozilla/5.0 (aircrewdose)"}  # NMDB refuses the default agent of the requests library
+requestTimeout = 60  # s
+
+ouluLatitude, ouluLongitude = 65.05, 25.47  # degrees, https://cosmicrays.oulu.fi/
+moistGroundGeometry = 0.15  # water fraction of the ground, the value the PARMA Readme.txt recommends when it is unknown
+# Counts of the Oulu monitor (counts/s, corrected for pressure and efficiency) per hundred counts per hour of PARMA's monitor:
+# median over the days of 1996 to 2023, computed by tools/deriveMonitorNormalisation.py. It converts one instrument's efficiency
+# into the other's; no dose enters it.
+ouluNormalisation = 0.0465355
+solarRotation = 27  # days, synodic rotation period of the Sun, the averaging time for flights in the future
+
+
+class SpaceWeatherError(RuntimeError):
+    """A space weather source could not be read or has no data for the requested time."""
+
+
+def download(address, parameters=None):
+    """Downloads one address and returns its text; raises SpaceWeatherError when it cannot be read."""
+    try:
+        response = requests.get(address, params=parameters, headers=requestHeaders, timeout=requestTimeout)
+        response.raise_for_status()
+    except requests.RequestException as problem:
+        raise SpaceWeatherError(f"Cannot read {address}: {problem}") from problem
+    return response.text
+
+
+def ouluCounts(start, end, resolution=60):
+    """Count rates of the Oulu neutron monitor (pandas Series, counts/s, indexed by the start of each interval in Coordinated
+    Universal Time) between two datetimes, averaged over resolution minutes. Periods that ended over 60 days ago are cached."""
+    settled = end < datetime.now(timezone.utc) - timedelta(days=60)  # after that the monthly validation of the station is done
+    cacheFile = cacheFolder / f"oulu_{start:%Y%m%d%H}_{end:%Y%m%d%H}_{resolution}.txt"
+    if settled and cacheFile.exists():
+        text = cacheFile.read_text()
+    else:
+        parameters = {"wget": 1, "stations[]": "OULU", "tabchoice": "revori", "dtype": "corr_for_efficiency", "tresolution": resolution,
+                      "force": 1, "yunits": 0, "output": "ascii", "date_choice": "bydate"}
+        for prefix, time in (("start", start), ("end", end)):
+            parameters.update({f"{prefix}_year": time.year, f"{prefix}_month": time.month, f"{prefix}_day": time.day,
+                               f"{prefix}_hour": time.hour, f"{prefix}_min": 0})
+        text = download(neutronMonitorAddress, parameters)
+        if settled:
+            cacheFolder.mkdir(exist_ok=True)
+            cacheFile.write_text(text)
+    rows = re.findall(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d);\s*([\d.]+)\s*$", text, flags=re.MULTILINE)
+    if not rows:
+        raise SpaceWeatherError(f"The Oulu neutron monitor has no data between {start:%Y-%m-%d %H:%M} and {end:%Y-%m-%d %H:%M}")
+    times, counts = zip(*rows)
+    return pd.Series(np.array(counts, dtype=float), index=pd.to_datetime(times, utc=True), name="counts")
+
+
+@lru_cache(maxsize=1)
+def monitorResponseCurve():
+    """PARMA's prediction for the Oulu monitor: W-index values (MV) and the count rates at them (hundreds of counts per hour)."""
+    wIndexValues = np.linspace(-100.0, 300.0, 81)  # MV; wider than the range of PARMA's daily table since 1951 (-79 to 244)
+    ouluCutoff = readParmaGrid()[round(ouluLatitude) + 90, round(ouluLongitude)]
+    countRates = galacticDoseRates(wIndexValues, ouluCutoff, 0.0, moistGroundGeometry)["monitorCountRate"].to_numpy()
+    return wIndexValues, countRates
+
+
+def wIndexFromCounts(ouluCountRate):
+    """PARMA's solar activity index (MV) at which the model predicts the measured count rate of the Oulu monitor (counts/s)."""
+    wIndexValues, countRates = monitorResponseCurve()
+    modelCountRate = np.asarray(ouluCountRate, dtype=float) / ouluNormalisation
+    if np.any(modelCountRate > countRates.max()) or np.any(modelCountRate < countRates.min()):
+        raise SpaceWeatherError("The neutron monitor count rate is outside the range of the model")
+    return np.interp(modelCountRate, countRates[::-1], wIndexValues[::-1])
+
+
+@lru_cache(maxsize=1)
+def dailyWIndexTable():
+    """PARMA's own daily W-index (pandas Series, MV, indexed by date); days without data are left out."""
+    with open(parmaFolder / "input" / "FFPtable.day") as tableFile:
+        firstYear, lastYear = map(int, tableFile.readline().split()[:2])
+        rows = [line.split() for line in tableFile if line.strip()]
+    dates, values = [], []
+    for row in rows:
+        for year, text in zip(range(firstYear, lastYear + 1), row[2:]):
+            value = float(text)
+            if value > -99.0:  # -100 marks a day without data
+                dates.append(f"{year}-{int(row[0]):02d}-{int(row[1]):02d}")
+                values.append(value - 10000.0 if value > 1000.0 else value)  # 10000 is added on days with a ground-level event
+    series = pd.Series(values, index=pd.to_datetime(dates, errors="coerce"))
+    return series[series.index.notna()].sort_index()
+
+
+@dataclass(frozen=True)
+class SolarActivity:
+    """Solar activity index wIndex (MV) of a flight, and a sentence that names its source."""
+    wIndex: float
+    source: str
+
+
+def solarActivity(flightTime):
+    """Solar activity for a flight at the given time (Coordinated Universal Time): PARMA's own daily value where its table has one,
+    else the Oulu neutron monitor over the 24 hours around the flight (a full day, to average out the daily variation), or, for
+    flights later than the data, over the last solar rotation."""
+    table = dailyWIndexTable()
+    day = pd.Timestamp(flightTime.date())
+    if day in table.index:
+        return SolarActivity(float(table[day]), f"daily solar activity table of PARMA ({flightTime:%Y-%m-%d})")
+    now = datetime.now(timezone.utc)
+    if flightTime > now + timedelta(hours=1):
+        counts = ouluCounts(now - timedelta(days=solarRotation), now)
+        return SolarActivity(float(wIndexFromCounts(counts.mean())), f"Oulu neutron monitor, mean of the last {solarRotation} days, taken as the forecast")
+    counts = ouluCounts(flightTime - timedelta(hours=24), min(flightTime + timedelta(hours=12), now)).iloc[-24:]
+    return SolarActivity(float(wIndexFromCounts(counts.mean())), f"Oulu neutron monitor, {counts.index[0]:%Y-%m-%d %H:%M} to {counts.index[-1]:%Y-%m-%d %H:%M} UTC")
+
+
+def kpIndices(times):
+    """Geomagnetic activity index Kp (0 to 9) at the given times (list of datetimes), from GFZ Potsdam. Times after the last value
+    get not-a-number, so that a caller can tell a quiet field from an unknown one."""
+    start, end = min(times) - timedelta(hours=3), max(times) + timedelta(hours=3)
+    text = download(kpAddress, {"start": f"{start:%Y-%m-%dT%H:%M:%SZ}", "end": f"{end:%Y-%m-%dT%H:%M:%SZ}", "index": "Kp"})
+    table = pd.read_json(StringIO(text), typ="series")
+    intervalStarts = pd.to_datetime(table.get("datetime", []), utc=True)
+    if len(intervalStarts) == 0:
+        return np.full(len(times), np.nan)
+    kpSeries = pd.Series(np.array(table["Kp"], dtype=float), index=intervalStarts).sort_index()
+    requested = pd.DatetimeIndex(times)
+    positions = kpSeries.index.searchsorted(requested, side="right") - 1
+    kpValues = np.where(positions >= 0, kpSeries.to_numpy()[np.maximum(positions, 0)], np.nan)
+    tooLate = requested >= kpSeries.index[-1] + pd.Timedelta(hours=3)  # Kp is a 3-hour index
+    return np.where(tooLate, np.nan, kpValues)
+
+
+def goesProtons():
+    """Solar proton measurements of the last 7 days from the primary GOES satellite, as hourly means (pandas DataFrame indexed by
+    Coordinated Universal Time) with the columns
+      - flux201: differential flux of 160 to 242 MeV protons (channel P9), protons per (cm² s sr MeV),
+      - flux334: differential flux of 276 to 404 MeV protons (channel P10), same units,
+      - integral500: flux of protons above 500 MeV, protons per (cm² s sr)."""
+    differential = pd.read_json(StringIO(download(goesAddress + "differential-protons-7-day.json")))
+    integral = pd.read_json(StringIO(download(goesAddress + "integral-protons-7-day.json")))
+    perKiloelectronvolt = 1000.0  # converts a flux per keV to a flux per MeV
+    channels = {"flux201": differential[differential["channel"] == "P9"].set_index("time_tag")["flux"] * perKiloelectronvolt,
+                "flux334": differential[differential["channel"] == "P10"].set_index("time_tag")["flux"] * perKiloelectronvolt,
+                "integral500": integral[integral["energy"] == ">=500 MeV"].set_index("time_tag")["flux"]}
+    table = pd.DataFrame(channels)
+    table.index = pd.to_datetime(table.index, utc=True)
+    if table.dropna().empty:
+        raise SpaceWeatherError("The GOES proton files hold no complete measurements")
+    return table.resample("1h").mean()
