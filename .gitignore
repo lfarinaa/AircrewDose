@@ -18,3 +18,7 @@ references/text/
 
 # Working log, kept in a private repository (symbolic link)
 FINDINGS.md
+
+# Geant4 study of the body size: build tree, voxel bodies and raw results
+bodySize/build/
+bodySize/output/

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Downloads the third-party codes and data the calculator needs into thirdParty/ (not tracked), checks them against known
-# checksums, and builds the PARMA driver. Add --with-cari to fetch also the FAA CARI-7A package used in the validation.
+# checksums, and builds the PARMA driver. Add --with-cari to fetch also the FAA CARI-7A package used in the validation,
+# or --with-bodies to fetch the ICRP reference bodies used in bodySize/.
 set -euo pipefail
 repositoryFolder="$(cd "$(dirname "$0")/.." && pwd)"
 thirdPartyFolder="$repositoryFolder/thirdParty"
@@ -31,6 +32,12 @@ git -C opencari checkout -q "$openCariCommit"
 if [ "${1:-}" = "--with-cari" ]; then
     fetchChecked https://www.faa.gov/sites/faa.gov/files/data_research/research/med_humanfacs/aeromedical/cari_7Aexe.zip cari_7Aexe.zip 97a2a32ca770a46bb7df60a072ca2a8cc019916ca602e37629820e09af5d1f87
     mkdir -p cari7a && unzip -qo downloads/cari_7Aexe.zip -d cari7a
+fi
+
+if [ "${1:-}" = "--with-bodies" ]; then # ICRP Publication 110 reference bodies, for the study in bodySize/
+    fetchChecked https://cern.ch/geant4-data/datasets/examples/advanced/ICRP110Phantoms/ICRPdata.tar.gz ICRPdata.tar.gz 672b3569c35df1bcad15bebf6e85b337e9122af76d82c1e5876870d4d85e38e3
+    mkdir -p icrp110 && tar xzf downloads/ICRPdata.tar.gz -C icrp110
+    g++ -O2 -o parma/parmaSpectra "$repositoryFolder/bodySize/parmaSpectra.cpp" parma/subroutines.cpp
 fi
 
 g++ -O2 -o parma/parmaDoseRates "$repositoryFolder/native/parmaDoseRates.cpp" parma/subroutines.cpp
