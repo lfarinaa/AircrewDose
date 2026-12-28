@@ -3,11 +3,13 @@ every flight and point. The input tables were transcribed from the references an
 
 All values are ambient dose equivalents H*(10), the quantity that the instruments are calibrated for.
   - measuredFlights.csv: 64 flights of 1998 and 1999 with a tissue-equivalent proportional counter (key mccall2000, tables 3.1 and 3.2): month, airports, flight levels and the
-    minutes at each. The routes are not given, so great circles are assumed. The relative error of a measured dose is 18 % (section 6.3 of the reference).
+    minutes at each. The routes are not given, so great circles are assumed. The statistical error is 18 % for 5 minutes (section 6.3 of
+    the reference), so about 2 % for a flight of 5 hours. The doses include the correction of the calibration by 0.87; single calibration beams differ from it by up to 15 % (chapter 3).
   - measuredDoseRates.csv: dose rates at a cutoff rigidity and flight level. DLR 2007-2008 is table 1 of matthia2014, DLR 2015 is table 3 of mertens2016, REFLECT 2017 is table 3 of
     ambrozova2020 (three tissue-equivalent counters over the Czech Republic), and ICRU 84 is the reference data set of ICRU Report 84 as given in table 11 of copeland2017.
 Nothing is adjusted to the measurements. The flights that reach at least 28 000 ft are the main set, because airliners cruise there; the others were flown by transport aircraft."""
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,6 +26,7 @@ from aircrewdose.calculator import integrateOverFlight  # noqa: E402
 from aircrewdose.flightPath import FlightPath, interpolateGreatCircle, sampleWaypoints  # noqa: E402
 from aircrewdose.galacticDose import cockpitGeometry, defaultAircraftMass, freeAirGeometry, galacticDoseRates  # noqa: E402
 from aircrewdose.geomagnetism import quietCutoffRigidity  # noqa: E402
+from aircrewdose.paths import parmaFolder  # noqa: E402
 from aircrewdose.plotStyle import codeStyles, figureSettings  # noqa: E402
 from aircrewdose.spaceWeather import dailyWIndexTable  # noqa: E402
 from aircrewdose.standardCodes import cariEngine  # noqa: E402
@@ -33,6 +36,8 @@ inputFolder = studyFolder.parent / "references" / "data"
 otherCodes = {"BTL": "YBTL", "PDN": "YPDN", "NAD": "NFFN"}
 nanisivik = (72.98, -84.61, 2106.0)  # degrees and feet
 airlinerLevel = 280  # flight level that separates the main set from the low flights
+lowTripMonth = "1999-08"  # month of the seven flights of one trip of a CC-130 between Canada, the Azores, Tenerife, Abidjan and Bangui
+attenuationCoefficient = 0.0062  # cm²/g, fall of the measured dose rate with atmospheric depth between 31 000 and 39 000 ft (section 4.4 of mccall2000)
 resamplings = 10000  # bootstrap samples for the uncertainties
 codes = {"cockpit": "This calculator, in the cockpit", "outside": "This calculator, outside the aircraft", "cari": "CARI-7A, outside the aircraft"}
 
@@ -83,6 +88,25 @@ def flightDoses():
     return pd.DataFrame(rows)
 
 
+def ratesFromHigherLevels(rates):
+    """Average dose rates (µSv/h) at the cruising levels of the low flights of August 1999 that follow from measurements alone, next to the calculated ones. The rate measured at 33 000 ft in 2007 and 2008
+    is taken at the cutoff rigidity of each point and scaled with exp(-μ (h - h33)), where
+      - μ is attenuationCoefficient, the measured fall of the dose rate with atmospheric depth (cm²/g),
+      - h and h33 are the atmospheric depths of the flight and of 33 000 ft (g/cm²).
+    The Sun was more active in 1999, so the true rates are somewhat lower. The coefficient is extrapolated to lower levels than it was measured at."""
+    atmosphere = np.loadtxt(parmaFolder / "input" / "AtomDepth.inp", skiprows=1, max_rows=75)[:, :2]  # altitude (km) and depth (g/cm²)
+    atmosphere = atmosphere[np.argsort(atmosphere[:, 0])]
+    depth = lambda altitude: np.exp(np.interp(np.asarray(altitude) * 0.3048e-3, atmosphere[:, 0], np.log(atmosphere[:, 1])))
+    reference = rates[(rates.campaign == "DLR 2007-2008") & (rates.flightLevel == 330)].sort_values("cutoffRigidity")
+    rows = []
+    for flight in pd.read_csv(inputFolder / "measuredFlights.csv").query("month == @lowTripMonth").itertuples():
+        path = flightPath(flight)
+        cutoff = quietCutoffRigidity(path.latitude, path.longitude, 1999.6)
+        rate = np.interp(cutoff, reference.cutoffRigidity, reference.measured) * np.exp(-attenuationCoefficient * (depth(path.altitude) - depth(33000.0)))
+        rows.append({"departure": flight.departure, "arrival": flight.arrival, "meanCutoff": cutoff.mean(), "measured": flight.ambientDose, "fromHigherLevels": integrateOverFlight(rate, path.elapsedTime)})
+    return pd.DataFrame(rows)
+
+
 def doseRates():
     """The measured dose rates with the rates (µSv/h) of the codes, at the mean solar activity of the days of the measurement."""
     activity, rows = dailyWIndexTable(), []
@@ -121,8 +145,6 @@ def drawFigure(flights, rates):
     main = flights[flights.highestLevel >= airlinerLevel]
     for name in ("cockpit", "cari"):
         flightAxis.plot(main.measured, main[name] / main.measured, linestyle="none", label=codes[name], **{key: codeStyles[name][key] for key in ("color", "marker", "fillstyle")}, markersize=7, markeredgewidth=1.6)
-    for limit, label in ((1.18, "Error of one measurement, 18 %"), (1 / 1.18, None)):
-        flightAxis.axhline(limit, color="0.4", linestyle=":", linewidth=1.8, label=label)
     flightAxis.axhline(1, color="0.4", linewidth=1.2)
     flightAxis.set(xlabel="Measured ambient dose equivalent of the flight (µSv)", ylabel="Calculated / measured", xscale="log", yscale="log", ylim=(0.5, 2.6))
     flightAxis.set_yticks([0.5, 0.7, 1, 1.4, 2], ["0.5", "0.7", "1", "1.4", "2"])
@@ -141,12 +163,15 @@ def drawFigure(flights, rates):
 
 
 if __name__ == "__main__":
-    flights, rates = flightDoses(), doseRates()
+    with ProcessPoolExecutor(2) as executor:
+        flightJob, rateJob = executor.submit(flightDoses), executor.submit(doseRates)
+        flights, rates = flightJob.result(), rateJob.result()
     flights.round(3).to_csv(inputFolder / "comparedFlights.csv", index=False)
     rates.round(3).to_csv(inputFolder / "comparedDoseRates.csv", index=False)
     isMain, isGerman = flights.highestLevel >= airlinerLevel, rates.campaign == "DLR 2007-2008"
-    summary = pd.DataFrame(summarise(flights[isMain], "flights, airliner levels") + summarise(flights[~isMain], "flights, low") + summarise(rates[isGerman], "DLR 2007-2008"))
+    summary = pd.DataFrame(summarise(flights[isMain], "flights, airliner levels") + summarise(flights[~isMain & (flights.month == lowTripMonth)], "flights, low, August 1999") + summarise(flights[~isMain & (flights.month != lowTripMonth)], "flights, low, other months") + summarise(rates[isGerman], "DLR 2007-2008"))
     summary.round(3).to_csv(studyFolder / "measurements.csv", index=False)
     print(summary.round(3).to_string(index=False))
     print(rates[~isGerman].round(2).to_string(index=False))
+    print(ratesFromHigherLevels(rates).round(2).to_string(index=False))
     drawFigure(flights, rates)

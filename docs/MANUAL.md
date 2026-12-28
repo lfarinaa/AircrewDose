@@ -128,10 +128,11 @@ The ambient dose equivalent H*(10) can be measured in flight. `studies/compareWi
 | Canadian flights of 1998 and 1999 at 28 000 ft or higher (McCall 2000) | 49 flights | 0.94 ± 0.01 | 0.92 ± 0.02 | 11 % for both |
 | German flights of 2007 and 2008 (Matthiä et al. 2014) | 29 dose rates | 0.99 ± 0.01 | 0.98 ± 0.02 | 8 % and 10 % |
 
-- One Canadian flight dose has an error of 18 %, and 42 of the 49 flights agree within it (41 for CARI-7A). The German dose rates have errors of 6 to 17 %.
+- 44 of the 49 Canadian flights agree within 20 % (42 for CARI-7A). The statistical error of the counter is 18 % for 5 minutes, so about 2 % for a flight of 5 hours. Its calibration in single radiation beams differs by up to 15 % from the correction that the doses include. The German dose rates have errors of 6 to 17 %.
 - **Both codes describe the measurements equally well within the uncertainties.** This calculator is slightly closer, but the order of the two depends on the mass of the aircraft: with 70 t or 400 t instead of 245 t, CARI-7A is closer to the German data. The real masses are not known.
 - The aircraft matters for this calculator. Without it, the doses are 11 to 15 % above the measurements.
-- 15 further Canadian flights stayed below 28 000 ft. There both codes give about 40 % less than measured (ratios of 0.62 and 0.59). The reason is not known.
+- 15 further Canadian flights stayed below 28 000 ft. On eight of them the mean ratio is 0.86 ± 0.05 (CARI-7A 0.84 ± 0.05), slightly lower than at airliner levels.
+- The other seven belong to one trip to West and Central Africa in August 1999, and there both codes give about 40 % of the measured dose. The measurement is probably too high. The German dose rates at 33 000 ft, scaled down with the fall of the dose with depth that the same thesis measured, give 1.0 to 3.7 µSv on the six flights that differ most, where the counter gave 3.6 to 10 µSv. This calculator gives 0.9 to 3.2 µSv. The scaling extrapolates below the levels where the fall was measured. Why the counter read high is not known.
 - The routes of the Canadian flights are not published, so great circles are assumed. Both codes use the mean solar activity of the month and a quiet magnetic field.
 - Two German dose rates of 2015 (Mertens et al. 2016) are 15 % above this calculator and 11 to 14 % above CARI-7A. Three instruments on a research flight in 2017 (Ambrožová et al. 2020) gave 7.1, 7.9 and 7.4 µSv/h, and the codes give 7.6 and 6.8 µSv/h.
 
