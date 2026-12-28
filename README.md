@@ -1,6 +1,8 @@
 # AircrewDose
 ### Cosmic radiation dose of a flight from recorded and live space weather
 
+**[Open the calculator](https://lfarinaa.github.io/AircrewDose/)** in a browser, without installation.
+
 <p align="center"><img src="docs/figures/doseRateMap.png" alt="World map of the effective dose rate at 37 000 ft with four long-haul routes" width="900"></p>
 
 At cruise altitude the dose rate is about four times higher near the poles than at the equator, and it changes with the activity of the Sun. This calculator follows a flight in steps of two minutes and adds up the dose.

@@ -1,4 +1,4 @@
-# Publishes the web site version on GitHub Pages, and refreshes its space weather record every hour. It runs only when Pages is set to "GitHub Actions" in the settings.
+# Publishes the web site version on GitHub Pages, and refreshes its space weather record every hour. Pages has to be set to "GitHub Actions" in the settings.
 name: website
 on:
   schedule:

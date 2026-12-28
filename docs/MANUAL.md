@@ -16,7 +16,7 @@ A path file has the columns `time` (ISO 8601, Coordinated Universal Time), `lati
 The page opens with an example flight, so the calculation can be tried at once. The result splits the dose by particle and lists the predictions of other codes. Each dotted name shows an explanation. The form also takes a dose reported by an employer and compares it with each code. The codes scatter by about 11 % (one standard deviation), so agreement makes a reported dose plausible but does not identify the code behind it.
 
 ## Web site version
-The scripts in `website/` build a version of the page that needs no installation. The calculation runs in the browser of the visitor, and any host of static files can serve it.
+The calculator is online at <https://lfarinaa.github.io/AircrewDose/>. The scripts in `website/` build this version of the page, which needs no installation. The calculation runs in the browser of the visitor, and any host of static files can serve it.
 
 | Command | Result |
 |---|---|
@@ -27,7 +27,7 @@ The scripts in `website/` build a version of the page that needs no installation
 
 The dose rates are interpolated in tables of solar activity, cutoff rigidity and altitude. On ten flights between 2015 and 2027 the galactic dose agreed with the installed calculator within 1 %, the solar dose within 0.1 % and CARI-7A within 1.5 %. The workflow `.github/workflows/website.yml` publishes the site on GitHub Pages and refreshes the record every hour. PARMA, MAIRE+ and the Neutron Monitor Database allow non-commercial use only, so the site must stay free and without advertisements.
 
-The server of the site sees the internet address of each visitor. All visitors load the same files with the complete record, so the server learns neither the flight nor its date.
+GitHub hosts the site and stores the internet address of visitors for security purposes. All visitors load the same files with the complete record, so the server learns neither the flight nor its date.
 
 ## Privacy of the installed version
 The calculation runs on the computer that serves the page. The flight, the personal data and the results are neither saved nor sent to other computers, and the page blocks connections to them. The calculator downloads public space weather in whole days or months from the Neutron Monitor Database, GFZ Potsdam and the United States National Oceanic and Atmospheric Administration. These services see the internet address of the computer and the days asked for. The downloads are kept in `cache/`.
