@@ -9,6 +9,9 @@ description = "Cosmic radiation dose of a flight, with live space weather"
 requires-python = ">=3.10"
 dependencies = ["h5py", "numpy", "pandas", "requests", "scipy"]
 
+[project.optional-dependencies]
+test = ["pytest", "mini-racer"]
+
 [project.scripts]
 aircrewdose = "aircrewdose.commandLine:main"
 

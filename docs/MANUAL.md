@@ -15,7 +15,21 @@ A path file has the columns `time` (ISO 8601, Coordinated Universal Time), `lati
 
 The page shows the dose by particle for the whole flight and at every moment, the predictions of other codes, and an explanation of each result under its dotted name. A dose reported by an employer can be entered to see how far it is from each code. Codes differ by about 11 % (one standard deviation), so agreement shows that a number is plausible, not which code produced it.
 
-## Privacy
+## Web site version
+`website/` builds a version of the page that needs no installation: the calculation runs in the browser of the visitor, and any host of static files can serve it.
+
+| Command | Result |
+|---|---|
+| `python website/buildModels.py` | the dose models as tables (1.9 MB); needed after a change of a model |
+| `python website/updateWeather.py` | the space weather record since 1951 (0.25 MB); run it regularly |
+| `python website/buildSite.py` | the pages, in `website/site/` |
+| `python website/compareWithInstalled.py` | both versions side by side for ten flights |
+
+The dose rates are interpolated in tables of solar activity, cutoff rigidity and altitude. On ten flights between 2015 and 2027 the galactic dose agreed with the installed calculator within 1 %, the solar dose within 0.1 % and CARI-7A within 1.5 %. The workflow `.github/workflows/website.yml` publishes the site on GitHub Pages and refreshes the record every hour. PARMA, MAIRE+ and the Neutron Monitor Database allow non-commercial use only, so the site must stay free and without advertisements.
+
+The server of the site sees the internet address of a visitor, as every server does. Every visitor loads the same files, with the complete record, so the server learns neither the flight nor its date.
+
+## Privacy of the installed version
 The calculation runs on the computer that serves the page. The flight, the personal data and the results are not saved and not sent anywhere; the page forbids the browser to connect to any other computer. The calculator downloads public space weather in whole days or months from the Neutron Monitor Database, GFZ Potsdam and the United States National Oceanic and Atmospheric Administration. These services see the internet address of the computer and the days asked for. The downloads are kept in `cache/`.
 
 ## The model
@@ -43,10 +57,15 @@ The effective dose is defined for a reference person, and it is the quantity of 
 - **Sex** gives a second number. Roy, Sarkar and Lee (2021) found 5.72 µSv/h in a female and 5.20 µSv/h in a male reference body at 10 km, 5 % above and below the mean. This is one simulation at one location.
 - **Pregnancy** shows the dose as a share of the 1 mSv limit for the unborn child.
 - **Height and weight** also change only the second number. Their effect was simulated with Geant4 (`bodySize/`): the ICRP reference bodies, made taller, shorter, wider, or with fat or muscle under the skin, in the cockpit spectrum of PARMA. The dose follows the weight over the height, relative to the reference body, to a small negative power. Extra tissue shields the organs, but it also produces secondary particles, so the effect is a few percent. Height and weight do not tell fat from a larger frame; for a heavier person the middle of the two is used, and their difference is part of the uncertainty.
-- **5 kg more fat or muscle** shows the change for tissue added under the skin at the same height, interpolated from the much larger simulated layers.
+- **5 kg more fat or muscle** shows the change for tissue added under the skin at the same height, scaled down from simulated bodies that gain 25 to 50 kg. A drop-down list splits the change by the particle that enters the body.
 
 ## Uncertainty
 The printed standard uncertainty is 11 %, the spread of 11 codes around their median in EURADOS Report 2012-03. It does not include the error of an assumed path. It applies to the galactic part; the solar particle part is known to a factor of about 2.
 
+## Eastbound and westbound flights
+Published profiles exist for four city pairs in both directions (EURADOS Report 2012-03). At the same solar activity, the westbound flight gives 9 % more dose between Paris and San Francisco, 23 % more between Paris and Tokyo and 14 % more between Johannesburg and Sydney, because it takes 2 to 2.4 h longer. Between Paris and New York it gives 4 % less, although it takes 1.1 h longer, because that eastbound flight has a higher mean dose rate on its route and levels.
+
+The time of day hardly matters. The count rate of the Oulu monitor varies by ± 0.25 % over the day, with the maximum near 15 h local solar time. The dose of a flight then changes by at most 0.6 % with the hour of departure (`studies/eastWest.py`). The assumed paths of the calculator use the same speed in both directions, so enter the real duration when it is known.
+
 ## Plot conventions
-Defined in `src/aircrewdose/plotStyle.py`: the colormap inferno is reserved for dose rates, solid blue lines are dose rates or doses, dashed grey lines are altitudes, cyan lines on a map are routes, and each particle species has its own colour. Every plot has a full frame with inward ticks and axis titles with units. In the storm figure blue is the galactic and orange the solar part, and the black line the total. In the body size figure blue circles are scaled bodies, red squares added fat and green triangles added muscle.
+Defined in `src/aircrewdose/plotStyle.py`: the colormap inferno is reserved for dose rates, solid blue lines are dose rates or doses, dashed grey lines are altitudes, cyan lines on a map are routes, and each particle species has its own colour. Every plot has a full frame with inward ticks and axis titles with units. In the storm figure blue is the galactic and orange the solar part, and the black line the total. Eastbound flights are dark blue circles and solid lines, westbound ones yellow diamonds and dashed lines. In the body size figure blue circles are scaled bodies, red squares added fat and green triangles added muscle.

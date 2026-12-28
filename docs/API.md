@@ -256,6 +256,12 @@ The person: what changes the dose from one crew member to another.
 
 Size exponents and their statistical uncertainties for weight added as frame, fat or muscle (bodySize/fitBodySize.py).
 
+### `bodyParticleEffects()`
+
+Size exponents of the dose from each kind of particle, for weight added as fat or muscle, with their statistical
+uncertainties, in the cockpit spectrum at mid-latitudes (bodySize/studyShielding.py): a list of dictionaries with particle, share (of the dose of
+the reference man), fat, fatUncertainty, muscle and muscleUncertainty (None when not simulated). Neutrons are followed by their energy bands when those have been simulated.
+
 ### class `Pilot()`
 
 A crew member. sex is 'female', 'male' or None, height is in cm and weight in kg (both or neither, and with the sex). They only
@@ -290,6 +296,15 @@ Whether the size factor extrapolates beyond the simulated bodies.
 
 Relative change of the dose, and its statistical uncertainty, when addedWeight (kg) of 'fat' or 'muscle' is added under the
 skin at the same height: ((m + Δm) / m)^q - 1, with the exponent q of that tissue and the weight m.
+
+#### `Pilot.powerLawChange(self, exponent, uncertainty, addedWeight)`
+
+Relative change ((m + Δm) / m)^q - 1 and its uncertainty, for an exponent q with its uncertainty and an added weight Δm (kg).
+
+#### `Pilot.particleChanges(self, addedWeight)`
+
+Relative change of the dose from each kind of particle when addedWeight (kg) of fat or muscle is added: a list of dictionaries with
+particle, and for each simulated tissue the change and its statistical uncertainty.
 
 ## `src/aircrewdose/plotStyle.py`
 
@@ -596,16 +611,12 @@ Mass (kg) of a voxel body; voxel holds the voxel sizes (mm).
 ### `buildBody(sex, height, weight, method)`
 
 Returns the organ numbers [z][y][x], the voxel sizes (mm) and the mass (kg) of a body of the given height (cm) and weight (kg).
+method says how the weight changes: girth scales all tissues, and fat and muscle add that tissue under the skin.
 
 ### `addLayer(organs, tissue, layerNumber)`
 
 Adds one voxel of tissue (organ number) under the skin of the trunk, arms and legs, in the plane across the body axis. Square and
 diamond neighbourhoods alternate with layerNumber, which keeps the layers round.
-
-### `buildLayeredBody(sex, tissue, thickness)`
-
-Reference body with an extra layer of the given tissue (organ number) and thickness (mm) below the head. Returns the organ numbers,
-the voxel sizes (mm) and the mass (kg).
 
 ### `writeBody(outputFile, sex, organs, voxel)`
 
@@ -650,7 +661,7 @@ Runs all the jobs, processCount at a time.
 ## `bodySize/studyBodies.py`
 
 The bodies of the study: builds them, simulates them in the cockpit spectra, and writes bodyDoses and tissueDoses tables.
-Usage: python studyBodies.py layers|sizes|equator|extra
+Usage: python studyBodies.py sizes|equator|extra|summary
 
 Every ratio is taken to the reference body of the same sex. A body whose weight changes with its height at the same girth is 'girth'
 scaled with the reference mass per length.
@@ -664,6 +675,38 @@ Writes the missing body files and returns a table with the sex, height, mass and
 Weighted dose rates (µSv/h) of every body in one spectrum, their ratios to the reference body with statistical uncertainties, and the
 ratios for neutrons alone; and the ratios of the tissue doses.
 
+## `bodySize/studyShielding.py`
+
+How the dose from each particle changes with the weight of the body. Usage: python studyShielding.py particles|energies
+
+particles fits the finished runs of studyBodies.py for each particle that enters the body and writes data/bodyParticleEffects.csv.
+energies simulates neutrons alone in bands of energy, and writes data/neutronEnergyEffects.csv. Low-energy neutrons are stopped by tissue, while energetic
+ones break up nuclei in it and make new particles; the bands show where one effect outweighs the other.
+
+The numbers are the size exponents q of fitBodySize.py: the dose from a particle varies as (m / m_ref)^q at a given height, where
+  - m is the weight of the body (kg) and m_ref that of the reference body,
+  - q is negative when the extra tissue shields more than it adds in new particles.
+
+### `simulatedDoses(spectrum)`
+
+Weighted doses of every finished body in a spectrum, by batch (dictionary of DataFrames), and a table with the sex, height, mass and method of each.
+
+### `exponents(doses, bodies, columns)`
+
+Size exponents of weight added as fat and muscle for a group of species (None for all), with their uncertainties, and the dose of the reference man.
+
+### `writeTable(rows, fileName)`
+
+Writes (particle, exponents, dose of the reference man) rows with the share of each in the total, the largest dose of the table or the sum of the bands.
+
+### `studyParticles()`
+
+Fits every kind of particle in the mid-latitude spectrum.
+
+### `studyEnergies()`
+
+Runs and fits the energy bands of the neutrons in the mid-latitude spectrum.
+
 ## `studies/checkStormAgainstMonitors.py`
 
 Checks the solar particle model against the neutron monitors in the ground-level enhancement of 11 November 2025.
@@ -671,6 +714,44 @@ Checks the solar particle model against the neutron monitors in the ground-level
 The spectrum of every hour comes from the GOES-19 protons and the Oulu monitor. It then predicts the increase of the other monitors near sea
 level, integrated over the event (% h), which is compared with the measured one (Mishev et al. 2026, table 1, key mishev2026). Oulu is
 the only station that enters the spectrum.
+
+## `studies/eastWest.py`
+
+Eastbound against westbound flights, and the effect of the time of day. Writes studies/eastWest.csv, studies/dailyCycle.csv and docs/figures/eastWest.png.
+
+The published flight profiles of EURADOS Report 2012-03 (key bottollier2012, data/euradosFlights.csv) contain four city pairs in both directions, with their own routes,
+levels and durations. Their galactic doses are computed at the same solar activity, in a quiet magnetic field.
+
+The daily cycle comes from the Oulu neutron monitor: cosmic rays arrive slightly more often from the direction that a place faces shortly after noon. The dose rate is multiplied by
+1 + β ε(t), where
+  - ε(t) is the mean relative deviation of the count rate from its 25-hour mean at the local solar time t of the aircraft (dimensionless),
+  - β is the relative change of the dose rate per relative change of the count rate, from PARMA for a change of solar activity (dimensionless). The daily cycle involves more energetic particles than
+    solar activity does, so β is, if anything, too large.
+Not included: the small change of the magnetic shielding between day and night.
+
+### `publishedPath(number)`
+
+The published flight as a path that starts at 00:00 UTC on 20 March 2015 (an equinox; the date only selects the magnetic field).
+
+### `dailyCycle()`
+
+Mean relative deviation of the Oulu count rate in each hour of local solar time (Series indexed by the middle of the hour), and its scatter between the years.
+
+### `doseResponse(path, wIndex)`
+
+β for a path: relative change of the dose over the relative change of the Oulu count rate, for 10 MV around the given W-index.
+
+### `timeOfDayEffect(path, doseRate, cycle, response)`
+
+Relative change of the flight dose for take-offs at every full hour (UTC).
+
+### `main()`
+
+Computes the tables and draws the figure.
+
+### `draw(table, cycle, shown)`
+
+Doses of both directions, the daily cycle, and its effect on one city pair.
 
 ## `studies/figures.py`
 
@@ -755,3 +836,110 @@ Median doses (µSv) of the 23 flights in the two panels of a figure page: solar 
 ### `axisValues(lines, markerHeights, zeroLine)`
 
 Doses at the heights of the markers; the grid lines are 10 µSv apart and zeroLine is the height of 0 µSv.
+
+## `website/buildModels.py`
+
+Turns the dose models into tables that a web browser can read, for the web site version of the calculator.
+
+Writes to website/site/data:
+  - models.json: the axes of the tables, the constants of the calculation and the position of every table in models.bin,
+  - models.bin: the tables as 32-bit floating point numbers,
+  - cutoffs.bin: the cutoff rigidity grids (MV, unsigned 16-bit integers),
+  - airports.json: the airports that have an ICAO or IATA code.
+The dose rates are stored as natural logarithms on a grid of solar activity, cutoff rigidity and altitude.
+
+### `parmaTable()`
+
+Logarithm of the free-air dose rates of PARMA (µSv/h), [column][W-index][cutoff][altitude].
+
+### `massTable()`
+
+Effect of the aircraft at every mass: factor on the neutron dose, and loss of ambient dose per lost neutron dose.
+
+### `cariTable(engine)`
+
+Heliocentric potentials (MV) and the logarithm of the CARI-7A dose rates (µSv/h) at them, [quantity][potential][cutoff][altitude].
+
+### `forbushFactors(engine, days)`
+
+Daily factor of CARI-7A for the decreases of cosmic rays after solar storms, in thousandths; None without data.
+
+### `hourlyForbushFactors(engine, days)`
+
+The hourly factors, in thousandths, of the days on which they vary by more than hourlyVariation: a dictionary from the day to 24 values.
+
+### `airportRows()`
+
+Airports with an ICAO or IATA code: [ICAO code, IATA code, name, latitude, longitude, elevation in feet].
+
+### `publishedFlights()`
+
+The EURADOS flights: departure, arrival, end positions, duration (hours) and median doses (µSv).
+
+### `main()`
+
+Writes all the model files.
+
+## `website/buildSite.py`
+
+Puts the web site together in website/site: the page and manual of the installed calculator, with the calculation in the browser and the privacy notice of the web site.
+
+Run website/buildModels.py and website/updateWeather.py first; they write the data files.
+
+### `replaceOnce(text, pattern, replacement)`
+
+Replaces the only match of a regular expression; raises ValueError when there is not exactly one.
+
+### `main()`
+
+Writes the page, the manual and the scripts.
+
+## `website/compareWithInstalled.py`
+
+Compares the web site version with the installed calculator on real flights with the recorded space weather; needs the network and the built site. Prints both doses.
+
+### `main()`
+
+Runs the comparison.
+
+## `website/updateWeather.py`
+
+Writes website/site/data/weather.json, the recorded space weather that the web site version of the calculator uses.
+
+The page always loads the whole file, so that not even the server of the web site learns the date of a flight. It holds, with all times in Coordinated Universal Time,
+  - wHourly: the solar activity index, after the end of the daily table of PARMA in models.json,
+    from the Oulu neutron monitor for the hours from wHourlyStart (MV), and wForecast, the mean of the last solar rotation,
+  - kp: the Kp index in thirds (0 to 27) of every 3-hour interval from kpStart, one character each (the character '0' plus the value, '~' without data),
+  - protonHours: for every hour from protonStart, 0 without satellite data, 1 quiet, 2 with solar protons,
+  - spectra: the proton spectrum of each hour with solar protons [amplitude, spectral index, break rigidity (GV), index above the break or null].
+
+An earlier file is extended: past hours of protons stay as they are, except for the last refreshedDays days. --full starts from nothing.
+
+### `readKp(start, end)`
+
+Kp from GFZ Potsdam between two times, in thirds as text (see the module description).
+
+### `kpText(previous, now)`
+
+The whole Kp record, extending that of the previous file.
+
+### `protonDays(days, now)`
+
+State and spectra of the hours of the given archive days: a dictionary from the hour to None (quiet) or the spectrum. Each day is judged as for a flight on it: against the
+background of the days before.
+
+### `assessTable(table, hours, now)`
+
+State of the given hours of a proton table (see protonDays). Hours whose spectrum cannot be found are left out: they count as not assessed.
+
+### `protonRecord(previous, now)`
+
+protonHours and spectra up to the last measurement.
+
+### `hourlyActivity(models, tableEnd, now)`
+
+Activity index (MV) of the hours after the table of PARMA, from the Oulu monitor over the 24 hours that end 12 hours later, or now, and the forecast.
+
+### `main()`
+
+Builds or extends the file.
