@@ -1,9 +1,9 @@
 # AircrewDose
-### The cosmic radiation dose of a flight, computed with the space weather of the day
+### Cosmic radiation dose of a flight from recorded and live space weather
 
 <p align="center"><img src="docs/figures/doseRateMap.png" alt="World map of the effective dose rate at 37 000 ft with four long-haul routes" width="900"></p>
 
-At cruise altitude the dose rate changes about fourfold between the equator and the poles, and with the activity of the Sun. This calculator follows a flight through that field in two-minute steps.
+At cruise altitude the dose rate is about four times higher near the poles than at the equator, and it changes with the activity of the Sun. This calculator follows a flight in steps of two minutes and adds up the dose.
 
 ```
  flight path ──► geomagnetic shielding ──► galactic cosmic rays (PARMA 4) ──┐
@@ -13,30 +13,30 @@ At cruise altitude the dose rate changes about fourfold between the equator and 
             live neutron monitor, Kp index and GOES proton data
 ```
 
-- **Live space weather.** Solar activity comes from the Oulu neutron monitor, and solar particle events from the GOES satellites.
-- **Your path or an assumed one.** Give the flown waypoints, or only the two airports.
-- **Private.** The web site version computes in the browser, so no flight or personal data leave the device.
-- **Open and traceable.** Every constant in the code names its source.
+- Solar activity comes from the Oulu neutron monitor, and solar particle events come from the GOES satellites.
+- The path is either the flown one or an assumed one between two airports.
+- The web site version computes in the browser and keeps the flight and personal data on the device.
+- Every constant in the code names its source.
 
-### Which particles give the dose
-<p align="center"><img src="docs/figures/flightProfile.png" alt="Dose rate along a flight from Madrid to New York, split by particle, and the altitude" width="900"></p>
+### Dose by particle
+<p align="center"><img src="docs/figures/flightProfile.png" alt="Dose rate by particle and altitude along a flight from Madrid to New York" width="900"></p>
 
-Neutrons and protons that cosmic rays knock out of the air give more than half of it.
+Neutrons and protons give about two thirds of the dose.
 
-### Solar storms work both ways
+### Effect of solar storms
 <p align="center"><img src="docs/figures/storms.png" alt="Dose of a London to New York flight by take-off time through the storms of November 2025 and January 2026" width="900"></p>
 
-In November 2025 energetic solar protons added up to 14.5 µSv to one flight. In January 2026 the storm only swept galactic cosmic rays away.
+In November 2025 energetic solar protons added up to 14.5 µSv to this flight. The storm of January 2026 lowered the dose, because it kept galactic cosmic rays away and its protons did not reach flight altitude.
 
-### Thirty years of the same flight
+### Dose since 1996
 <p align="center"><img src="docs/figures/solarCycle.png" alt="Dose of a London to New York flight for every day since 1996" width="900"></p>
 
-An active Sun lowers the dose by a quarter, and the strongest storms by up to about 40 % for some days.
+The dose is about a quarter lower at solar maximum than at solar minimum. The strongest storms lower it by a further 40 % for some days.
 
-### East or west, day or night
+### Eastbound and westbound flights
 <p align="center"><img src="docs/figures/eastWest.png" alt="Doses of four city pairs flown eastbound and westbound, the daily cycle of cosmic rays, and its effect on the dose" width="900"></p>
 
-Westbound flights take longer against the wind and mostly give more dose. The hour of departure changes it by less than 1 %.
+Westbound flights take longer, and on three of the four routes they give more dose. The hour of departure changes the dose by less than 1 %.
 
 ```
 tools/fetchData.sh
@@ -46,7 +46,7 @@ aircrewdose flight MAD JFK --time 2026-12-26T10:00       # terminal
 python website/buildSite.py                              # web site that computes in the browser, docs/MANUAL.md
 ```
 
-**Status.** The model chain is complete and tested against the sample outputs of the codes it uses. The comparison of route doses with the 23 reference flights of the European Radiation Dosimetry Group (EURADOS) is not done yet. This is a research tool, not an approved dose assessment service.
+The models are tested against the sample outputs of the codes they come from. The comparison of route doses with the 23 reference flights of the European Radiation Dosimetry Group (EURADOS) is not done yet. AircrewDose is a research tool and has no approval as a dose assessment service.
 
 The [manual](docs/MANUAL.md) covers usage and the physics, the [parameters](PARAMETERS.md) list every input with its source, and the [notebook](notebooks/flightDose.ipynb) reproduces the figures. The third-party models are free for non-commercial use only.
 

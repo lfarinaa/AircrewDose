@@ -116,8 +116,8 @@ def assumedFlightPath(departureCode, arrivalCode, departureTime, duration=None, 
         altitude = altitude[firstIndices]
     latitude, longitude = interpolateGreatCircle(departure.latitude, departure.longitude, arrival.latitude, arrival.longitude,
                                                  elapsedTime / durationMinutes)
-    description = (f"Assumed path from {departure.name} to {arrival.name}: great circle of {distance:.0f} km, "
-                   f"{durationMinutes / 60:.1f} h, {'flight level ' + format(cruiseLevel, '.0f') if cruiseLevel else 'typical cruise levels'}")
+    levels = f"flight level {cruiseLevel:.0f}" if cruiseLevel else "typical cruise levels"
+    description = f"Assumed great-circle path from {departure.name} to {arrival.name}, {distance:.0f} km in {durationMinutes / 60:.1f} h at {levels}"
     return sampleWaypoints(FlightPath(asUtc(departureTime), elapsedTime, latitude, longitude, altitude, description, True))
 
 

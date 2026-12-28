@@ -116,7 +116,7 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
   /** Solar particle dose rates along the path, or null when they cannot be assessed, and a note or null. */
   function solarRates(path, storedCutoffs, now) {
     const start = parseDay(weather.protonStart), lastHour = weather.protonHours.length - 1, hourOf = time => Math.floor((time - start) / hourLength), first = hourOf(path[0].time), last = hourOf(path.at(-1).time);
-    if (path[0].time > now) return [null, "Solar particle events cannot be predicted; the solar particle dose of this future flight is not included."];
+    if (path[0].time > now) return [null, "Solar particle events cannot be predicted, so the result of this future flight does not include them."];
     if (path[0].time < start) return [null, `The solar particle dose was not assessed: the proton archive in use starts on ${weather.protonStart}.`];
     if (first > lastHour) return [null, `The solar particle dose was not assessed: the satellite data of this web site end at ${formatHour(start + (lastHour + 1) * hourLength)} UTC.`];
     if (weather.protonHours.slice(first, last + 1).includes("0")) return [null, "The solar particle dose was not assessed: satellite or neutron monitor data are missing during the flight."];
@@ -176,7 +176,7 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
       : [[0, departure.elevation], ...models.cruiseProgress.map((progress, index) => [climb + progress * (duration - climb - descent), 100 * levels[index]]), [duration, arrival.elevation]];
     profile = profile.filter(([elapsed], index) => index === 0 || elapsed > profile[index - 1][0]);
     return { points: samplePath(profile.map(([elapsed, altitude]) => ({ ...alongGreatCircle(departure, arrival, elapsed / duration), elapsed, altitude })), startTime),
-      description: `Assumed path from ${departure.name} to ${arrival.name}: great circle of ${distance.toFixed(0)} km, ${(duration / 60).toFixed(1)} h, ${level ? "flight level " + level.toFixed(0) : "typical cruise levels"}` };
+      description: `Assumed great-circle path from ${departure.name} to ${arrival.name}, ${distance.toFixed(0)} km in ${(duration / 60).toFixed(1)} h at ${level ? "flight level " + level.toFixed(0) : "typical cruise levels"}` };
   }
 
   /** A flown path from the text of a CSV file with the columns time, latitude, longitude and altitude. Times without an offset are UTC. */
@@ -228,10 +228,10 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
       const hourly = models.cari.forbushHourly[formatDay(point.time)], used = hourly ? hourly[date.getUTCHours()] : factor; // hour by hour on days with a storm
       return [potentials[Math.max(0, Math.min(month, potentials.length - 1))], used ? used / 1000 : 1]; });
     const [e103, e60, h10] = [0, 1, 2].map(quantity => integrate(path.map((point, index) => conditions[index][1] * doseRate("cari", axes.cariPotential, quantity, conditions[index][0], cariStormCutoff(quietCutoffs[index], kps[index] ?? 0), point.altitude))));
-    const lastMonth = startMonth - 1 + potentials.length - 1, note = "Galactic part only." + (isHeld ? ` Its solar data end before this flight, in ${startYear + Math.floor(lastMonth / 12)}-${String(lastMonth % 12 + 1).padStart(2, "0")}, and are held.` : "")
+    const lastMonth = startMonth - 1 + potentials.length - 1, note = "It covers the galactic part." + (isHeld ? ` Its solar data end before this flight, in ${startYear + Math.floor(lastMonth / 12)}-${String(lastMonth % 12 + 1).padStart(2, "0")}, and are held.` : "")
       + (isQuiet ? " It has no record of cosmic ray decreases for this flight and assumes none." : "");
     return [{ name: "CARI-7A (FAA), run with OpenCARI", effectiveDose: e103, ambientDose: h10, note },
-      { name: "CARI-7A, older effective dose of ICRP 60", effectiveDose: e60, ambientDose: h10, note: "ICRP 60 weights protons more; some services may still report this definition." }];
+      { name: "CARI-7A, older effective dose of ICRP 60", effectiveDose: e60, ambientDose: h10, note: "ICRP 60 gives protons a higher weight. Some services may still report this definition." }];
   }
 
   /** The published medians of EURADOS Report 2012-03 when the path joins the same airports. */
@@ -239,7 +239,7 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
     const isNear = (point, [latitude, longitude]) => angleBetween(point, { latitude, longitude }) * models.earthRadius < models.airportMatchDistance;
     const flight = models.publishedFlights.find(candidate => isNear(path[0], candidate.start) && isNear(path.at(-1), candidate.end));
     if (!flight) return [];
-    const note = `Published flight ${flight.departure}-${flight.arrival} with its own route, ${flight.duration.toFixed(1)} h long, not for your date. Its effective dose is the older one of ICRP 60, so compare the ambient dose.`;
+    const note = `Published flight ${flight.departure}-${flight.arrival} with its own route, ${flight.duration.toFixed(1)} h long. It is independent of your date. Its effective dose follows the older ICRP 60, so only the ambient dose compares directly.`;
     return [["solar minimum", "SolarMinimum"], ["solar maximum", "SolarMaximum"]].map(([label, key]) => ({ name: `Median of the codes in EURADOS 2012, ${label}`, effectiveDose: flight["effectiveDose" + key], ambientDose: flight["ambientDose" + key], note }));
   }
 
@@ -252,8 +252,8 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
     const middle = new Date(path[Math.floor(path.length / 2)].time), activity = solarActivity(middle.getTime());
     const year = middle.getUTCFullYear() + Math.floor((middle.getTime() - Date.UTC(middle.getUTCFullYear(), 0, 1)) / dayLength) / 365.25;
     const kps = path.map(point => point.time > now ? null : kpAt(point.time));
-    if (kps.includes(null)) notes.push("The geomagnetic index Kp is unknown for part of the flight; a quiet field is assumed there.");
-    if (person && person.isOutside) notes.push("The height and weight are outside the simulated bodies; the size correction is an extrapolation.");
+    if (kps.includes(null)) notes.push("The geomagnetic index Kp is unknown for part of the flight, and a quiet field is assumed there.");
+    if (person && person.isOutside) notes.push("The height and weight are outside the range of the simulated bodies, so the size correction is an extrapolation.");
     const quietCutoffs = path.map(point => quietCutoff(point.latitude, point.longitude, year)), cutoffRigidities = quietCutoffs.map((cutoff, index) => stormCutoff(cutoff, kps[index] ?? 0));
     /** Dose from dose rates along the path, with the trapezoidal rule. */
     const integrate = rates => rates.reduce((sum, rate, index) => index ? sum + (rate + rates[index - 1]) / 2 * (path[index].elapsed - path[index - 1].elapsed) / 60 : 0, 0);
@@ -261,7 +261,7 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
     const galactic = ratesAlong(activity.wIndex, cutoffRigidities, aircraft), outside = ratesAlong(activity.wIndex, cutoffRigidities, null), total = (rates, name) => integrate(rates.map(rate => rate[name]));
     const [solar, solarNote] = solarRates(path, cutoffRigidities, now);
     if (solarNote) notes.push(solarNote);
-    if (solar && Math.max(...solar) > 0) notes.push("The solar particle dose is only known to a factor of about 2, more than the uncertainty given for the galactic part.");
+    if (solar && Math.max(...solar) > 0) notes.push("The solar particle dose is known to a factor of about 2. The stated uncertainty covers only the galactic part.");
     if (now - Date.parse(weather.updated + "Z") > 2 * dayLength && path.at(-1).time > Date.parse(weather.updated + "Z")) notes.push(`The space weather record of this web site was last updated on ${weather.updated.slice(0, 10)}.`);
     const galacticDose = total(galactic, "effectiveDose"), solarDose = solar && integrate(solar), effectiveDose = galacticDose + (solarDose || 0), names = models.columns.filter(name => name !== "ambientDose");
     const personalDose = person ? effectiveDose * person.sexFactor * (person.size ? person.size.factor : 1) : null;
@@ -270,7 +270,7 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
     return { path: description, effectiveDose, galacticDose, uncertainty: models.modelUncertainty * galacticDose, solarDose, ambientDose: total(galactic, "ambientDose"), personalDose, sex: fields.sex || null,
       size: person && person.size, pregnant: Boolean(fields.pregnant), speciesDoses: Object.fromEntries(names.map(name => [name, total(galactic, name)])), solarActivityIndex: activity.wIndex, solarActivitySource: activity.source,
       highestKp: known.length ? Math.max(...known) : null, notes, solarCycleDoses: Object.fromEntries(Object.entries(models.cycleWIndices).map(([name, wIndex]) => [name, total(ratesAlong(wIndex, quietCutoffs, aircraft), "effectiveDose")])),
-      standardCodes: [{ name: "This calculator (PARMA 4), outside the aircraft", effectiveDose: total(outside, "effectiveDose"), ambientDose: total(outside, "ambientDose"), note: "Galactic part only, on the same basis as the codes below." },
+      standardCodes: [{ name: "This calculator (PARMA 4), outside the aircraft", effectiveDose: total(outside, "effectiveDose"), ambientDose: total(outside, "ambientDose"), note: "It covers the galactic part, as the codes below do." },
         ...cariDoses(path, integrate, quietCutoffs, kps), ...publishedDoses(path)],
       profile: { speciesRates: Object.fromEntries(names.map(name => [name, galactic.map(rate => rate[name])])), solarRate: solarOrZero, hours: path.map(point => point.elapsed / 60), latitude: path.map(point => point.latitude),
         longitude: path.map(point => point.longitude), altitude: path.map(point => point.altitude), doseRate: galactic.map((rate, index) => rate.effectiveDose + solarOrZero[index]) } };

@@ -81,9 +81,9 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
             kpValues = np.full(len(sampleTimes), np.nan)
             notes.append(str(problem))
         if np.isnan(kpValues).any():
-            notes.append("The geomagnetic index Kp is unknown for part of the flight; a quiet field is assumed there.")
+            notes.append("The geomagnetic index Kp is unknown for part of the flight, and a quiet field is assumed there.")
     if pilot.isOutsideSimulatedSizes:
-        notes.append("The height and weight are outside the simulated bodies; the size correction is an extrapolation.")
+        notes.append("The height and weight are outside the range of the simulated bodies, so the size correction is an extrapolation.")
     decimalYear = middleTime.year + (middleTime.timetuple().tm_yday - 1) / 365.25
     quietCutoff = quietCutoffRigidity(path.latitude, path.longitude, decimalYear)
     cutoffRigidity = stormCutoffRigidity(quietCutoff, np.nan_to_num(kpValues, nan=0.0))
@@ -93,7 +93,7 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
     if solarNote:
         notes.append(solarNote)
     if solarRates is not None and solarRates.max() > 0:
-        notes.append("The solar particle dose is only known to a factor of about 2, more than the uncertainty given for the galactic part.")
+        notes.append("The solar particle dose is known to a factor of about 2. The stated uncertainty covers only the galactic part.")
     profile = pd.DataFrame({"time": sampleTimes, "elapsedTime": path.elapsedTime, "latitude": path.latitude, "longitude": path.longitude,
                             "altitude": path.altitude, "cutoffRigidity": cutoffRigidity, "kpIndex": kpValues,
                             "galacticDoseRate": doseRates["effectiveDose"], **{f"{name}DoseRate": doseRates[name] for name in speciesNames}, "solarDoseRate": np.nan if solarRates is None else solarRates})
@@ -124,7 +124,7 @@ def standardCodeDoses(path, wIndex, cutoffRigidity):
     points = np.unique(np.append(np.arange(0, len(path.elapsedTime), coarseStep), len(path.elapsedTime) - 1))
     rates = galacticDoseRates(wIndex, cutoffRigidity[points], path.altitude[points], freeAirGeometry)
     own = {"name": "This calculator (PARMA 4), outside the aircraft", "effectiveDose": integrateOverFlight(rates["effectiveDose"], path.elapsedTime[points]),
-           "ambientDose": integrateOverFlight(rates["ambientDose"], path.elapsedTime[points]), "note": "Galactic part only, on the same basis as the codes below."}
+           "ambientDose": integrateOverFlight(rates["ambientDose"], path.elapsedTime[points]), "note": "It covers the galactic part, as the codes below do."}
     return [own, *otherCodeDoses(path)]
 
 
@@ -142,7 +142,7 @@ def solarParticleRates(path, sampleTimes, cutoffRigidity):
     from the GOES-19 archive. The rates are None when neither covers the whole flight."""
     now = datetime.now(timezone.utc)
     if sampleTimes[0] > now:
-        return None, "Solar particle events cannot be predicted; the solar particle dose of this future flight is not included."
+        return None, "Solar particle events cannot be predicted, so the result of this future flight does not include them."
     if sampleTimes[0] < goesArchiveStart:
         return None, f"The solar particle dose was not assessed: the proton archive in use starts on {goesArchiveStart:%Y-%m-%d}."
     isLive = sampleTimes[0] >= now - timedelta(days=7)

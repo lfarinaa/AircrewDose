@@ -23,46 +23,46 @@ svg{width:100%;height:auto;display:block}svg text{fill:var(--ink);font-size:13px
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.93rem}td,th{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--soft);font-weight:500}td:nth-child(2),td:nth-child(3){white-space:nowrap}
 @media(max-width:560px){dl{grid-template-columns:1fr}dd{margin-bottom:8px}}
 </style></head><body><main><h1>Cosmic radiation dose of a flight</h1>
-<section class="privacy"><strong>Your data stays on this computer.</strong> The airports, flight path, sex, height, weight, company dose and results are processed only here and are not saved. They are not shared with any third party, company or AI model.
-<details><summary>What the calculator does download</summary><p>It downloads public space weather for whole days or months around your flight: neutron monitor counts from the Neutron Monitor Database (NMDB), the Kp index from GFZ Potsdam, and solar protons from the United States agency NOAA. Like any web site, those services see the internet address of this computer and which days are asked for. They receive nothing about you, your route or your flight time. The downloaded weather files stay in the folder "cache", with the dates in their names.</p></details></section>
-<form id="flightForm" autocomplete="off"><div class="fields">
-<label>Departure (ICAO or IATA)<input name="departure" placeholder="MAD"></label><label>Arrival<input name="arrival" placeholder="JFK"></label>
-<label>Take-off (UTC), past or future<input name="time" type="datetime-local"></label><label>Duration (h), optional<input name="duration" type="number" step="0.1" min="0.2"></label>
-<label>Cruise flight level, optional<input name="level" type="number" min="50" max="600"></label><label>Aircraft mass (t)<input name="mass" type="number" value="245" min="1" max="999"></label>
-<label>Sex, optional<select name="sex"><option value=""></option><option>female</option><option>male</option></select></label>
-<label>Height (cm), optional<input name="height" type="number" min="120" max="230"></label><label>Weight (kg), optional<input name="weight" type="number" min="30" max="250"></label>
-<label>Dose your company reported (µSv), optional<input name="companyDose" type="number" step="0.1" min="0.1"></label>
+<section class="privacy"><strong>Your data stays on this computer.</strong> The calculation runs here. Your flight, your personal data and the results are not saved, and they are not shared with third parties, companies or AI models.
+<details><summary>Downloads of space weather</summary><p>It downloads public space weather for whole days or months around your flight: neutron monitor counts from the Neutron Monitor Database (NMDB), the Kp index from GFZ Potsdam, and solar protons from the United States agency NOAA. These services see the internet address of this computer and the days it asks for. They receive no information about you, your route or your flight time. The downloaded weather files stay in the folder "cache", with the dates in their names.</p></details></section>
+<form id="flightForm" autocomplete="off"><p class="soft" style="margin-top:0">The form starts with an example flight and an example person. Replace them with your own data.</p><div class="fields">
+<label>Departure (ICAO or IATA)<input name="departure" value="MAD" required></label><label>Arrival<input name="arrival" value="JFK" required></label>
+<label>Take-off (UTC)<input name="time" type="datetime-local" required></label><label>Duration (h, optional)<input name="duration" type="number" step="0.1" min="0.2"></label>
+<label>Cruise flight level (optional)<input name="level" type="number" min="50" max="600"></label><label>Aircraft mass (t)<input name="mass" type="number" value="245" min="1" max="999"></label>
+<label>Sex (optional)<select name="sex"><option value=""></option><option>female</option><option selected>male</option></select></label>
+<label>Height (cm, optional)<input name="height" type="number" min="120" max="230" value="180"></label><label>Weight (kg, optional)<input name="weight" type="number" min="30" max="250" value="80"></label>
+<label>Dose reported by your company (µSv, optional)<input name="companyDose" type="number" step="0.1" min="0.1"></label>
 <label>Pregnant<br><input name="pregnant" type="checkbox"></label></div>
-<details><summary>Use the flown path instead of an assumed one</summary><label>CSV file with the columns time, latitude, longitude, altitude (feet)<input id="pathFile" type="file" accept=".csv"></label></details>
+<details><summary>Upload the flown path</summary><label>CSV file with the columns time, latitude, longitude, altitude (feet)<input id="pathFile" type="file" accept=".csv"></label></details>
 <button>Compute dose</button></form><section id="result" hidden></section>
 <section><h2 style="margin-top:0">How it works</h2>
-<p><b>Path.</b> The flight follows your path, or the shortest route between the airports with typical climb and cruise levels.</p>
-<p><b>Magnetic shielding.</b> At each point the Earth's magnetic field sets which particles from space can arrive. It protects best near the equator and least near the poles, and less during geomagnetic storms.</p>
-<p><b>Cosmic rays.</b> The PARMA model gives the radiation that particles from the galaxy produce in the air at that place, altitude and solar activity. An active Sun keeps more of them away.</p>
-<p><b>Solar storms.</b> When satellites see very energetic solar protons, their dose is added, with a ground monitor in Finland to measure the most energetic ones.</p>
-<p><b>Your body.</b> Sex, height and weight adjust a second, personal estimate with simulations of radiation in detailed body models. The official dose does not depend on them.</p>
-<p><a href="/manual">Read the full manual</a>, with the methods, sources, checks and limits. This is a research tool, not an approved dose assessment service.</p></section></main>
+<p>The calculator follows the flight in steps of two minutes. It uses your flight path if you give one. Otherwise it assumes the shortest route between the airports and typical climb and cruise levels.</p>
+<p>The Earth's magnetic field turns away part of the particles that come from space. It protects best near the equator and hardly at all near the poles, and it weakens during magnetic storms.</p>
+<p>Particles from the galaxy hit the air and produce the radiation that reaches the aircraft. The PARMA model gives its strength for each place, altitude and level of solar activity. An active Sun keeps more of these particles away.</p>
+<p>Some solar storms add energetic protons. Satellites measure them, and a ground station in Finland measures the most energetic ones. The calculator adds their dose.</p>
+<p>Sex, height and weight change only the personal estimate. It is based on simulations of radiation in detailed models of the human body.</p>
+<p>The <a href="/manual">manual</a> describes the methods, the sources, the checks and the limits. This is a research tool and has no approval as a dose assessment service.</p></section></main>
 <script>
 const form=document.getElementById("flightForm"),result=document.getElementById("result");
-form.time.value=new Date().toISOString().slice(0,16);
+form.time.value=new Date(Date.now()-864e5).toISOString().slice(0,11)+"10:00"; // yesterday, so that the space weather of the whole flight is recorded
 const addElement=(parent,tag,text,className)=>{const element=document.createElement(tag);if(text!==undefined)element.textContent=text;if(className)element.className=className;parent.append(element);return element};
 const signed=(value,digits)=>(value<0?"−":"+")+Math.abs(value).toFixed(digits);
 // Colours as in plotStyle.py
-const particles={neutrons:["Neutrons","#4477AA","Knocked out of air nuclei by cosmic rays. They have no charge, so they travel far and hit nuclei inside the body."],
-  protons:["Protons","#EE6677","Mostly produced in the air, together with some that arrive from space."],heavierIons:["Heavier nuclei","#AA3377","Helium and heavier nuclei. Most break up high in the atmosphere."],
-  muons:["Muons","#CCBB44","Penetrating relatives of the electron. They matter most at low altitude."],electrons:["Electrons and positrons","#228833","From the showers of light and electrons that cosmic rays start."],
-  photons:["Photons","#66CCEE","Gamma rays from the same showers."],solar:["Solar storm particles","#ff7f0e","Everything produced by protons from a solar storm, not split further."]};
+const particles={neutrons:["Neutrons","#4477AA","Cosmic rays knock them out of the nuclei of the air. Having no charge, they travel far and hit nuclei inside the body."],
+  protons:["Protons","#EE6677","Most are produced in the air, and some arrive from space."],heavierIons:["Heavier nuclei","#AA3377","These are helium and heavier nuclei from space. Most break up high in the atmosphere."],
+  muons:["Muons","#CCBB44","They resemble heavy electrons and pass through a lot of matter. Their share is largest at low altitude."],electrons:["Electrons and positrons","#228833","They come from showers that cosmic rays start in the air."],
+  photons:["Photons","#66CCEE","These are gamma rays from the same showers."],solar:["Solar storm particles","#ff7f0e","This is all the radiation that protons from a solar storm produce."]};
 const explanations={
-  effective:"The official quantity for radiation protection and the one legal limits use. It adds up the dose in all organs, weighted by how harmful each kind of radiation is and how sensitive each organ is. It is defined for a standard person (the average of a reference man and a reference woman), so it does not change with your body. 1000 µSv are 1 mSv. In the European Union, aircrew doses must be assessed when they could exceed 1 mSv per year, and the limit is 20 mSv per year.",
-  galactic:"Dose from particles that reach the Earth all the time from outside the solar system. They collide with the air and create showers of neutrons, protons, electrons and other particles, and those give the dose. This is nearly the whole dose of almost every flight. It grows with altitude and towards the poles, and is lower when the Sun is active.",
-  solar:"Extra dose from a solar storm that sends very energetic protons to the Earth. It is zero on nearly all days, because most storms are too weak to reach flight altitude. 'Not assessed' means there are no satellite data for the flight, for example because it is in the future. When it is not zero, it is only known to about a factor of 2.",
-  ambient:"What a well calibrated radiation meter in the cockpit should show, also called H*(10). Instruments cannot measure the effective dose, because it involves all organs. They measure this substitute instead, the dose 1 cm deep in a standard 30 cm sphere. In flight it is usually somewhat higher than the effective dose. Use it to compare with a dosimeter, not with the legal limits. Here it covers only galactic cosmic rays.",
-  personal:"The effective dose adjusted to your sex and, if given, your height and weight. The official dose is the average of a man and a woman; one published simulation gives about 5 % more for the female and 5 % less for the male body. More tissue around the organs then changes it by a few percent. It is a better guess for your own body, but company records and legal limits use the effective dose.",
-  size:"How your height and weight change the dose, compared with the reference body of your sex (176 cm and 73 kg, or 163 cm and 60 kg). It comes from simulations of bodies of different sizes.",
-  change:"What 5 kg more of this tissue under the skin would change at the same height. It is scaled down from simulated bodies that gain 25 to 50 kg, because the change for 5 kg is too small to simulate directly.",
-  activity:"How strongly the Sun keeps galactic cosmic rays away. About 10 at a quiet Sun, about 95 on average around solar maximum, and up to 200 for a few days after a strong solar storm. A higher number means a lower dose.",
-  kp:"How disturbed the Earth's magnetic field is, from 0 (calm) to 9 (extreme storm). From 5 on, the field lets more particles in at middle latitudes.",
-  pregnant:"In the European Union the dose of an unborn child must stay below 1 mSv for the rest of the pregnancy once it is declared."};
+  effective:"This is the official quantity of radiation protection, and the legal limits refer to it. It adds up the dose in all organs, weighted by how harmful each kind of radiation is and how sensitive each organ is. It is defined for a standard person (the average of a reference man and a reference woman), so it does not change with your body. 1000 µSv are 1 mSv. In the European Union, aircrew doses must be assessed when they could exceed 1 mSv per year, and the limit is 20 mSv per year.",
+  galactic:"This dose comes from particles that reach the Earth all the time from outside the solar system. They collide with the air and create showers of neutrons, protons, electrons and other particles, and those give the dose. On almost every flight this is nearly the whole dose. It grows with altitude and towards the poles, and is lower when the Sun is active.",
+  solar:"Some solar storms send very energetic protons to the Earth, which add to the dose. On nearly all days this part is zero, because the protons of most storms do not reach flight altitude. 'Not assessed' means that there are no satellite data for the flight, for example because it is in the future. A value above zero is known to about a factor of 2.",
+  ambient:"A well calibrated radiation meter in the cockpit should show this value, which is called ambient dose equivalent or H*(10). No instrument can measure the effective dose, because that involves all organs. Instruments are calibrated to the dose at a depth of 1 cm in a standard sphere of 30 cm. In flight this is usually somewhat higher than the effective dose. The legal limits do not refer to it. The value given here covers only galactic cosmic rays.",
+  personal:"This is the effective dose adjusted to your sex and, if given, your height and weight. The official dose is the average of a man and a woman; one published simulation gives about 5 % more for the female and 5 % less for the male body. More tissue around the organs then changes it by a few percent. Company records and legal limits use the effective dose.",
+  size:"This compares your body with the reference body of your sex, which has 176 cm and 73 kg for men and 163 cm and 60 kg for women. The numbers come from simulations of bodies of different sizes.",
+  change:"This is the change of the dose if you had 5 kg more of this tissue under the skin at the same height. It is scaled down from simulated bodies that gain 25 to 50 kg, because the change for 5 kg is too small to simulate directly.",
+  activity:"This index measures how strongly the Sun keeps galactic cosmic rays away. It is about 10 when the Sun is quiet and about 95 on average around solar maximum, and it can reach 200 for a few days after a strong solar storm. The dose falls when the index rises.",
+  kp:"This index measures the disturbance of the Earth's magnetic field on a scale from 0 (calm) to 9 (extreme storm). From 5 on, the field lets more particles in at middle latitudes.",
+  pregnant:"In the European Union, once a pregnancy is declared, the dose of the unborn child must stay below 1 mSv for the rest of it."};
 function explain(parent,tag,text,key){const element=addElement(parent,tag),term=addElement(element,"span",text,"term");term.tabIndex=0;const tip=addElement(term,"span",explanations[key]);tip.setAttribute("role","tooltip");return element}
 function roundTicks(highest,count){ // round tick values from 0 up to highest, and the distance of the minor ticks
   const rough=highest/count,power=10**Math.floor(Math.log10(rough)),[step,parts]=[[1,5],[2,4],[5,5],[10,5]].map(([factor,parts])=>[factor*power,parts]).find(([value])=>value>=rough*.999);
@@ -99,34 +99,34 @@ function drawBars(rows){const list=document.createElement("div");list.className=
   for(const [name,value,isThis] of rows){addElement(list,"span",name);const cell=addElement(list,"span"),bar=addElement(cell,"span",undefined,isThis?"bar this":"bar");bar.style.width=70*value/highest+"%";cell.append(value.toFixed(1)+" µSv")}return list}
 function addTable(parent,titles){const table=addElement(parent,"table"),head=addElement(table,"tr");for(const title of titles)addElement(head,"th",title);return cells=>{const row=addElement(table,"tr");return cells.map(cell=>addElement(row,"td",cell))}}
 function showParticles(answer){
-  const details=addElement(result,"details");details.open=true;addElement(details,"summary","Which particles give the dose");
+  const details=addElement(result,"details");details.open=true;addElement(details,"summary","Dose by particle");
   const doses={...answer.speciesDoses};if(answer.solarDose>0)doses.solar=answer.solarDose;
   const rates={...answer.profile.speciesRates,solar:answer.profile.solarRate},names=Object.keys(doses),hours=answer.profile.hours;
-  addElement(details,"p","Dose rate along the flight, split by the particle that enters the body. Move over the chart to see each moment.","soft");
+  addElement(details,"p","The chart splits the dose rate by the particle that enters the body. Move over it to read the shares at any moment.","soft");
   details.append(drawChart(hours,names.map(name=>({name:particles[name][0],values:rates[name],color:particles[name][1]})),"Effective dose rate (µSv/h)",index=>{
     const total=names.reduce((sum,name)=>sum+rates[name][index],0),sorted=[...names].sort((a,b)=>rates[b][index]-rates[a][index]);
     return hours[index].toFixed(1)+" h, "+Math.round(answer.profile.altitude[index]).toLocaleString("en")+" ft: "+total.toFixed(2)+" µSv/h\n"+sorted.map(name=>(total>0?(100*rates[name][index]/total).toFixed(0):"0").padStart(3)+" %  "+particles[name][0]).join("\n")}));
-  addElement(details,"p","Whole flight, largest first:","soft");const add=addTable(details,["Particle","Dose","Share","Where it comes from"]);
+  addElement(details,"p","The table adds up the whole flight.","soft");const add=addTable(details,["Particle","Dose","Share","Origin"]);
   for(const name of names.sort((a,b)=>doses[b]-doses[a])){const cells=add(["",doses[name].toFixed(1)+" µSv",(100*doses[name]/answer.effectiveDose).toFixed(0)+" %",particles[name][2]]);
     addElement(cells[0],"span",undefined,"key").style.background=particles[name][1];cells[0].append(particles[name][0])}}
 const effectNames={neutrons:"Neutrons",neutronsBelow1:"below 1 MeV",neutrons1To20:"1 to 20 MeV",neutrons20To200:"20 to 200 MeV",neutronsAbove200:"above 200 MeV",protons:"Protons",muons:"Muons",electrons:"Electrons and positrons",photons:"Photons",all:"All together"};
 function showBodyEffects(answer){ // change of the dose from each particle with more weight, applied to this flight
   const effects=answer.size&&answer.size.particleEffects;if(!effects||!effects.length)return;
-  const details=addElement(result,"details");addElement(details,"summary","How more "+Object.keys(answer.size.changes).join(" or ")+" changes the dose from each particle");
-  addElement(details,"p","Extra tissue does two things. It stops slow and weakly penetrating particles before they reach the organs. But energetic protons and neutrons break up nuclei in it, which makes new particles, and energetic photons start small showers of electrons in it. The table shows the net change of the dose with "+answer.size.weightChange+" kg more at your height, and what it means for the galactic dose of this flight.");
+  const details=addElement(result,"details");addElement(details,"summary","Effect of more "+Object.keys(answer.size.changes).join(" or ")+" on the dose from each particle");
+  addElement(details,"p","Extra tissue stops slow and weakly penetrating particles before they reach the organs. It also produces new particles, because energetic protons and neutrons break up nuclei in it and energetic photons start small showers of electrons. The table gives the net change of the dose with "+answer.size.weightChange+" kg more at your height.");
   const tissues=["fat","muscle"].filter(tissue=>effects.some(effect=>effect[tissue])),isBand=effect=>/\d/.test(effect.particle),show=change=>change?signed(100*change[0],2)+" % ± "+(100*change[1]).toFixed(2):"";
-  const add=addTable(details,["Particle entering the body",...tissues.map(tissue=>"With more "+tissue),"This flight, with more fat"]);
+  const add=addTable(details,["Particle entering the body",...tissues.map(tissue=>"With more "+tissue),"Change for this flight with more fat"]);
   for(const effect of effects.filter(effect=>!isBand(effect)).flatMap(effect=>effect.particle==="neutrons"?[effect,...effects.filter(isBand)]:[effect])){const doses=answer.speciesDoses,dose=effect.particle==="all"?answer.galacticDose:doses[effect.particle];
     const cells=add(["",...tissues.map(tissue=>show(effect[tissue])),dose===undefined||!effect.fat?"":signed(dose*effect.fat[0],3)+" µSv"]);
     if(isBand(effect))cells[0].style.paddingLeft="20px";else if(particles[effect.particle])addElement(cells[0],"span",undefined,"key").style.background=particles[effect.particle][1];cells[0].append(effectNames[effect.particle])}
-  addElement(details,"p","From Geant4 simulations in the cockpit at 35 000 ft and middle latitudes, of a man and a woman who gain about 25 and 50 kg, scaled to "+answer.size.weightChange+" kg. The ± is the statistical uncertainty (one standard deviation).","soft")}
+  addElement(details,"p","The numbers come from Geant4 simulations of a man and a woman who gain about 25 and 50 kg, in the cockpit at 35 000 ft and middle latitudes, and are scaled to "+answer.size.weightChange+" kg. The ± gives one standard deviation of the statistical uncertainty.","soft")}
 function showCodes(answer,companyDose){
-  const details=addElement(result,"details");details.open=companyDose>0;addElement(details,"summary","What standard airline dose codes predict");
-  addElement(details,"p","Galactic cosmic rays only, outside the aircraft. The first row is this calculator on the same basis; the aircraft itself then lowers the dose in the cockpit.","soft");
-  const add=addTable(details,["Code","Effective dose","Ambient dose H*(10)",...(companyDose>0?["Your company compared with it"]:[]),"Note"]);
+  const details=addElement(result,"details");details.open=companyDose>0;addElement(details,"summary","Predictions of standard dose codes");
+  addElement(details,"p","These codes give the dose of galactic cosmic rays outside the aircraft. The first row shows the result of this calculator under the same conditions. The dose in the cockpit is lower because the aircraft shields part of the radiation.","soft");
+  const add=addTable(details,["Code","Effective dose","Ambient dose H*(10)",...(companyDose>0?["Difference of your company's value"]:[]),"Note"]);
   for(const code of answer.standardCodes)add([code.name,code.effectiveDose.toFixed(1)+" µSv",code.ambientDose.toFixed(1)+" µSv",...(companyDose>0?[signed(100*(companyDose/code.effectiveDose-1),0)+" %"]:[]),code.note]);
-  if(companyDose>0)addElement(details,"p","Your company reported "+companyDose.toFixed(1)+" µSv. Standard codes usually differ from each other by about 11 % (one standard deviation), so differences up to about 20 to 25 % are normal, and an assumed path can add more. A match shows that the number is plausible. It cannot show which code the company uses.");
-  addElement(details,"p","EPCARD, SIEVERT, AVIDOS and PCAire are missing because no version was found that can be run here.","soft")}
+  if(companyDose>0)addElement(details,"p","Your company reported "+companyDose.toFixed(1)+" µSv. Standard codes scatter by about 11 % (one standard deviation), so differences of 20 to 25 % are normal. An assumed path can add more. A match means that the reported dose is plausible, but it does not identify the code your company uses.");
+  addElement(details,"p","EPCARD, SIEVERT, AVIDOS and PCAire are missing because we found no version of them that runs here.","soft")}
 // The web site version (website/) defines calculateLocally, which computes in the browser; the installed one asks its own server on this computer
 const askServer=async fields=>(await fetch("/dose",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(fields)})).json();
 form.addEventListener("submit",async event=>{event.preventDefault();result.hidden=false;result.replaceChildren(document.createTextNode("Reading space weather and computing…"));
@@ -134,21 +134,21 @@ form.addEventListener("submit",async event=>{event.preventDefault();result.hidde
   fields.pregnant=form.pregnant.checked;if(file)fields.pathCsv=await file.text();
   try{const answer=await(window.calculateLocally?window.calculateLocally(fields):askServer(fields));result.replaceChildren();
     if(answer.error){addElement(result,"p",answer.error,"error");return}
-    const dose=addElement(result,"div",answer.effectiveDose.toFixed(1)+" µSv ","dose");explain(dose,"small","effective dose","effective").append(", standard uncertainty of the galactic part about "+answer.uncertainty.toFixed(1)+" µSv");
-    addElement(result,"div",answer.path);addElement(result,"p","Point at a dotted term for an explanation.","soft");
+    const dose=addElement(result,"div",answer.effectiveDose.toFixed(1)+" µSv ","dose");explain(dose,"small","effective dose","effective").append(" with a standard uncertainty of about "+answer.uncertainty.toFixed(1)+" µSv in the galactic part");
+    addElement(result,"div",answer.path);addElement(result,"p","Point at a dotted term to read its explanation.","soft");
     const list=addElement(result,"dl"),row=(name,value,key)=>{explain(list,"dt",name,key);addElement(list,"dd",value)};
     row("From galactic cosmic rays",answer.galacticDose.toFixed(1)+" µSv","galactic");row("From solar storm particles",answer.solarDose===null?"not assessed":answer.solarDose.toFixed(2)+" µSv","solar");
-    if(answer.personalDose!==null)row("Personal estimate for your body",answer.personalDose.toFixed(1)+" µSv, not the official dose","personal");
+    if(answer.personalDose!==null)row("Personal estimate for your body",answer.personalDose.toFixed(1)+" µSv","personal");
     if(answer.size){row("Effect of your height and weight",signed(100*(answer.size.factor-1),1)+" % ± "+(100*answer.size.factorUncertainty).toFixed(1),"size");
       for(const [tissue,change] of Object.entries(answer.size.changes))row("With "+answer.size.weightChange+" kg more "+tissue,signed(change.dose,2)+" µSv ("+signed(100*change.relative,1)+" % ± "+(100*change.relativeUncertainty).toFixed(1)+")","change")}
-    row("What a cockpit dosimeter should show",answer.ambientDose.toFixed(1)+" µSv (ambient dose equivalent)","ambient");
+    row("Expected dosimeter reading in the cockpit",answer.ambientDose.toFixed(1)+" µSv","ambient");
     if(answer.pregnant)row("Share of the 1 mSv limit for the unborn child",(answer.effectiveDose/10).toFixed(1)+" %","pregnant");
-    row("Solar activity",answer.solarActivityIndex.toFixed(0)+" MV, "+answer.solarActivitySource,"activity");if(answer.highestKp!==null)row("Highest magnetic storm index Kp",answer.highestKp.toFixed(1),"kp");
+    row("Solar activity",answer.solarActivityIndex.toFixed(0)+" MV ("+answer.solarActivitySource+")","activity");if(answer.highestKp!==null)row("Highest magnetic storm index Kp",answer.highestKp.toFixed(1),"kp");
     showParticles(answer);showBodyEffects(answer);showCodes(answer,companyDose);
-    const cycle=answer.solarCycleDoses;addElement(result,"h2","This flight and the same path over the solar cycle");
-    result.append(drawBars([["This flight",answer.effectiveDose,true],["Solar minimum, average",cycle.solarMinimum],["Two whole cycles, average",cycle.average],["Solar maximum, average",cycle.solarMaximum]]));
+    const cycle=answer.solarCycleDoses;addElement(result,"h2","Comparison over the solar cycle");
+    result.append(drawBars([["This flight",answer.effectiveDose,true],["Average at solar minimum",cycle.solarMinimum],["Average of two whole cycles",cycle.average],["Average at solar maximum",cycle.solarMaximum]]));
     addElement(result,"h2","Altitude");const altitude=answer.profile.altitude,feet=value=>Math.round(value).toLocaleString("en")+" ft";
     result.append(drawChart(answer.profile.hours,[{values:altitude.map(value=>value/1000)}],"Altitude (1000 ft)",index=>answer.profile.hours[index].toFixed(1)+" h: "+feet(altitude[index])));
-    for(const note of answer.notes)addElement(result,"p","Note: "+note)
+    for(const note of answer.notes)addElement(result,"p",note)
   }catch(problem){result.replaceChildren();addElement(result,"p","The calculation failed: "+problem.message,"error")}});
 </script></body></html>

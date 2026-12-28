@@ -52,7 +52,7 @@ def cariDose(path):
                 rates.append(result.value)
                 warnings.update(result.warnings)
             doses[quantity] = float(np.trapezoid(rates, np.asarray(path.elapsedTime)[points] / 60.0))
-    note = "Galactic part only."
+    note = "It covers the galactic part."
     held = [warning for warning in warnings if warning.startswith("solar modulation held")]
     if held:
         note += f" Its solar data end before this flight: {held[0]}."
@@ -60,7 +60,7 @@ def cariDose(path):
         note += " It has no storm data for this flight and assumes quiet conditions."
     return [{"name": "CARI-7A (FAA), run with OpenCARI", "effectiveDose": doses["E103"], "ambientDose": doses["H10"], "note": note},
             {"name": "CARI-7A, older effective dose of ICRP 60", "effectiveDose": doses["E60"], "ambientDose": doses["H10"],
-             "note": "ICRP 60 weights protons more; some services may still report this definition."}]
+             "note": "ICRP 60 gives protons a higher weight. Some services may still report this definition."}]
 
 
 def euradosMedian(path):
@@ -73,7 +73,7 @@ def euradosMedian(path):
         startDistance = greatCircleDistance(path.latitude[0], path.longitude[0], first["latitude"], first["longitude"])
         endDistance = greatCircleDistance(path.latitude[-1], path.longitude[-1], last["latitude"], last["longitude"])
         if max(startDistance, endDistance) < airportMatchDistance:
-            note = f"Published flight {first['departure']}-{first['arrival']} with its own route, {last['elapsedTime'] / 60:.1f} h long, not for your date. Its effective dose is the older one of ICRP 60, so compare the ambient dose."
+            note = f"Published flight {first['departure']}-{first['arrival']} with its own route, {last['elapsedTime'] / 60:.1f} h long. It is independent of your date. Its effective dose follows the older ICRP 60, so only the ambient dose compares directly."
             return [{"name": f"Median of the codes in EURADOS 2012, {label}", "effectiveDose": float(medians.loc[number, f"effectiveDose{key}"]),
                      "ambientDose": float(medians.loc[number, f"ambientDose{key}"]), "note": note}
                     for label, key in (("solar minimum", "SolarMinimum"), ("solar maximum", "SolarMaximum"))]
