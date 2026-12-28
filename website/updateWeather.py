@@ -92,7 +92,7 @@ def protonRecord(previous, now):
     if previous:
         firstDay = max(start, now.floor("D") - pd.Timedelta(days=refreshedDays))
         states = previous["protonHours"][:int((firstDay - start) / hour)].ljust(int((firstDay - start) / hour), "0")
-        spectra = {time: values for time, values in previous["spectra"].items() if pd.Timestamp(time) < firstDay}
+        spectra = {time: values for time, values in previous["spectra"].items() if pd.Timestamp(time, tz="UTC") < firstDay}
     assessed = protonDays(list(pd.date_range(firstDay, now.floor("D"), freq="D")), now)
     try:
         live = weather.goesProtons().dropna()

@@ -73,11 +73,12 @@ def drawStorms():
 
 def drawBodySize():
     """Dose of the simulated bodies relative to the reference body, against their relative size, with the fitted power laws."""
-    from fitBodySize import kinds
+    import fitBodySize
     from buildBody import referenceBodies
     table = pd.read_csv(repositoryFolder / "bodySize" / "bodyDoses.sizes.csv")
     exponents = pd.read_csv(repositoryFolder / "data" / "bodySizeFactors.csv", index_col="kind")
-    method = table["method"].where(table["method"] != "layer", table["body"].str.split(".").str[1])
+    method, kinds = table["method"], fitBodySize.kinds
+    kinds = {kind: methods for kind, methods in kinds.items() if method.isin(methods).any()}
     size = table["mass"] / table["height"] / table["sex"].map(lambda sex: referenceBodies[sex]["mass"] / referenceBodies[sex]["height"])
     labels = {"frame": "whole body scaled", "fat": "fat under the skin", "muscle": "muscle under the skin"}
     figure, axes = plt.subplots(figsize=(8, 4.5))
@@ -90,9 +91,9 @@ def drawBodySize():
         sizes = np.linspace(size[method.isin(methods)].min() if kind == "frame" else 1.0, size[method.isin(methods)].max(), 50)
         axes.plot(sizes, 100 * (sizes ** exponents.loc[kind, "exponent"] - 1), color=style["color"], linestyle=style["linestyle"], label=labels[kind])
     axes.axhline(0, color="black", linewidth=0.8)
-    axes.set(xlabel="Weight over height, relative to the reference body", ylabel="Change of the dose (%)",
-             title="Effect of the body size at 35 000 ft (filled: male, open: female)")
-    axes.legend(frameon=False)
+    axes.set(xlabel="Weight over height, relative to the reference body", ylabel="Change of the dose at 35 000 ft (%)")
+    axes.text(0.02, 0.05, "filled: male, open: female", transform=axes.transAxes, fontsize=10)
+    axes.legend()
     figure.savefig(figureFolder / "bodySize.png", bbox_inches="tight")
 
 
