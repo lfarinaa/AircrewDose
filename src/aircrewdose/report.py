@@ -1,6 +1,8 @@
 """Text and dictionary forms of a result."""
 import numpy as np
 
+from .pilot import sizeExponents
+
 # Limits and reference levels (mSv): Council Directive 2013/59/Euratom, articles 9 (occupational limit, per year), 10 (unborn child,
 # for the rest of the pregnancy after it is declared) and 35 (aircrew: assessment above 1 mSv, stricter requirements above 6 mSv per year).
 annualLimit, unbornChildLimit, assessmentLevel, strictLevel = 20.0, 1.0, 1.0, 6.0
@@ -15,8 +17,8 @@ def sizeDictionary(dose):
     pilot = dose.pilot
     if pilot.sizeFactor is None:
         return None
-    changes = {tissue: pilot.weightChangeEffect(tissue, weightChange) for tissue in ("fat", "muscle")}
-    return {"height": pilot.height, "weight": pilot.weight, "factor": pilot.sizeFactor[0], "factorUncertainty": pilot.sizeFactor[1], "weightChange": weightChange,
+    changes = {tissue: pilot.weightChangeEffect(tissue, weightChange) for tissue in ("fat", "muscle") if tissue in sizeExponents()}
+    return {"height": pilot.height, "weight": pilot.weight, "factor": pilot.sizeFactor[0], "factorUncertainty": pilot.sizeFactor[1], "weightChange": weightChange, "particleEffects": pilot.particleChanges(weightChange),
             "changes": {tissue: {"relative": change, "relativeUncertainty": uncertainty, "dose": change * dose.personalDose,
                                  "doseUncertainty": uncertainty * dose.personalDose} for tissue, (change, uncertainty) in changes.items()}}
 

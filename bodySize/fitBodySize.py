@@ -14,13 +14,12 @@ import pandas as pd
 from buildBody import referenceBodies
 
 studyFolder = Path(__file__).resolve().parent
-kinds = {"frame": ["girth"], "fat": ["fat", "fatLayer"], "muscle": ["muscleLayer"]}
+kinds = {"frame": ["girth"], "fat": ["fat"], "muscle": ["muscle"]}
 
 
 def fitExponent(table, kind):
     """Weighted least-squares size exponent of one kind of body: value, statistical uncertainty, chi-square and degrees of freedom."""
-    method = table["method"].where(table["method"] != "layer", table["body"].str.split(".").str[1])
-    selected = table[method.isin([*kinds[kind], "reference"])]
+    selected = table[table["method"].isin([*kinds[kind], "reference"])]
     reference = selected["sex"].map(lambda sex: referenceBodies[sex]["mass"] / referenceBodies[sex]["height"])
     logSize = np.log(selected["mass"] / selected["height"] / reference)
     design = np.column_stack([selected["sex"] == "male", selected["sex"] == "female", logSize]).astype(float)
@@ -33,7 +32,7 @@ def fitExponent(table, kind):
 
 if __name__ == "__main__":
     doses = pd.read_csv(studyFolder / "bodyDoses.sizes.csv")
-    rows = [dict(zip(["kind", "exponent", "uncertainty", "chiSquare", "degreesOfFreedom"], (kind, *fitExponent(doses, kind)))) for kind in kinds]
+    rows = [dict(zip(["kind", "exponent", "uncertainty", "chiSquare", "degreesOfFreedom"], (kind, *fitExponent(doses, kind)))) for kind, methods in kinds.items() if doses["method"].isin(methods).any()]
     factors = pd.DataFrame(rows).round(4)
     factors.to_csv(studyFolder.parent / "data" / "bodySizeFactors.csv", index=False)
     print(factors.to_string(index=False))

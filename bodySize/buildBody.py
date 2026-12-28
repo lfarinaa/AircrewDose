@@ -51,7 +51,8 @@ def bodyMass(organs, table, voxel):
 
 
 def buildBody(sex, height, weight, method):
-    """Returns the organ numbers [z][y][x], the voxel sizes (mm) and the mass (kg) of a body of the given height (cm) and weight (kg)."""
+    """Returns the organ numbers [z][y][x], the voxel sizes (mm) and the mass (kg) of a body of the given height (cm) and weight (kg).
+    method says how the weight changes: girth scales all tissues, and fat and muscle add that tissue under the skin."""
     organs, table = readReference(sex)
     voxel = np.array(referenceBodies[sex]["voxel"])
     voxel[2] *= height / referenceBodies[sex]["height"]
@@ -59,9 +60,10 @@ def buildBody(sex, height, weight, method):
     if method == "girth":
         voxel[:2] *= np.sqrt(weight / mass)
         return organs, voxel, weight
+    tissue = {"fat": residualTissueTrunk, "muscle": muscleTrunk}[method]
     layer = 0
     while mass < weight:
-        grown = addLayer(organs, residualTissueTrunk, layer)
+        grown = addLayer(organs, tissue, layer)
         newMass = bodyMass(grown, table, voxel)
         if newMass - weight > weight - mass:
             break
@@ -83,17 +85,6 @@ def addLayer(organs, tissue, layerNumber):
     grown[buriedSkin] = tissue
     grown[newLayer] = skinTrunk
     return grown
-
-
-def buildLayeredBody(sex, tissue, thickness):
-    """Reference body with an extra layer of the given tissue (organ number) and thickness (mm) below the head. Returns the organ numbers,
-    the voxel sizes (mm) and the mass (kg)."""
-    organs, table = readReference(sex)
-    voxel = np.array(referenceBodies[sex]["voxel"])
-    # A square step grows the body by one voxel along the axes and by 1.41 along the diagonals, a diamond step by 1 and 0.71.
-    for layerNumber in range(int(round(thickness / voxel[0]))):
-        organs = addLayer(organs, tissue, layerNumber)
-    return organs, voxel, bodyMass(organs, table, voxel)
 
 
 def writeBody(outputFile, sex, organs, voxel):

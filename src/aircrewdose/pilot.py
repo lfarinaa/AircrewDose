@@ -23,6 +23,20 @@ def sizeExponents():
     return {kind: (row["exponent"], row["uncertainty"]) for kind, row in table.iterrows()}
 
 
+@lru_cache(maxsize=1)
+def bodyParticleEffects():
+    """Size exponents of the dose from each kind of particle, for weight added as fat or muscle, with their statistical
+    uncertainties, in the cockpit spectrum at mid-latitudes (bodySize/studyShielding.py): a list of dictionaries with particle, share (of the dose of
+    the reference man), fat, fatUncertainty, muscle and muscleUncertainty (None when not simulated). Neutrons are followed by their energy bands when those have been simulated."""
+    rows = []
+    for fileName in ("bodyParticleEffects.csv", "neutronEnergyEffects.csv"):
+        file = repositoryFolder / "data" / fileName
+        if file.exists():
+            table = pd.read_csv(file).query("spectrum == 'midLatitude'")
+            rows += [{key: None if pd.isna(value) else value for key, value in row.items() if key != "spectrum"} for row in table.to_dict("records")]
+    return rows
+
+
 @dataclass(frozen=True)
 class Pilot:
     """A crew member. sex is 'female', 'male' or None, height is in cm and weight in kg (both or neither, and with the sex). They only
@@ -84,6 +98,15 @@ class Pilot:
     def weightChangeEffect(self, tissue, addedWeight):
         """Relative change of the dose, and its statistical uncertainty, when addedWeight (kg) of 'fat' or 'muscle' is added under the
         skin at the same height: ((m + Δm) / m)^q - 1, with the exponent q of that tissue and the weight m."""
-        exponent, uncertainty = sizeExponents()[tissue]
+        return self.powerLawChange(*sizeExponents()[tissue], addedWeight)
+
+    def powerLawChange(self, exponent, uncertainty, addedWeight):
+        """Relative change ((m + Δm) / m)^q - 1 and its uncertainty, for an exponent q with its uncertainty and an added weight Δm (kg)."""
         ratio = (self.weight + addedWeight) / self.weight
         return float(ratio**exponent - 1), float(abs(np.log(ratio)) * uncertainty * ratio**exponent)
+
+    def particleChanges(self, addedWeight):
+        """Relative change of the dose from each kind of particle when addedWeight (kg) of fat or muscle is added: a list of dictionaries with
+        particle, and for each simulated tissue the change and its statistical uncertainty."""
+        return [{"particle": row["particle"], **{tissue: self.powerLawChange(row[tissue], row[f"{tissue}Uncertainty"], addedWeight) for tissue in ("fat", "muscle") if row.get(tissue) is not None}}
+                for row in bodyParticleEffects()]

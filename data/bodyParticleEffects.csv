@@ -1,0 +1,7 @@
+spectrum,particle,share,fat,fatUncertainty
+midLatitude,neutrons,0.4228,-0.0944,0.0416
+midLatitude,protons,0.259,-0.1306,0.02
+midLatitude,muons,0.0498,-0.0557,0.0343
+midLatitude,electrons,0.1319,-0.2395,0.0265
+midLatitude,photons,0.1366,0.0999,0.0469
+midLatitude,all,1.0,-0.0902,0.0195

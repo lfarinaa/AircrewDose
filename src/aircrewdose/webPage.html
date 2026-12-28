@@ -59,7 +59,7 @@ const explanations={
   ambient:"What a well calibrated radiation meter in the cockpit should show, also called H*(10). Instruments cannot measure the effective dose, because it involves all organs. They measure this substitute instead, the dose 1 cm deep in a standard 30 cm sphere. In flight it is usually somewhat higher than the effective dose. Use it to compare with a dosimeter, not with the legal limits. Here it covers only galactic cosmic rays.",
   personal:"The effective dose adjusted to your sex and, if given, your height and weight. The official dose is the average of a man and a woman; one published simulation gives about 5 % more for the female and 5 % less for the male body. More tissue around the organs then changes it by a few percent. It is a better guess for your own body, but company records and legal limits use the effective dose.",
   size:"How your height and weight change the dose, compared with the reference body of your sex (176 cm and 73 kg, or 163 cm and 60 kg). It comes from simulations of bodies of different sizes.",
-  change:"What 5 kg more of this tissue under the skin would change at the same height. It is interpolated from simulations with much thicker layers.",
+  change:"What 5 kg more of this tissue under the skin would change at the same height. It is scaled down from simulated bodies that gain 25 to 50 kg, because the change for 5 kg is too small to simulate directly.",
   activity:"How strongly the Sun keeps galactic cosmic rays away. About 10 at a quiet Sun, about 95 on average around solar maximum, and up to 200 for a few days after a strong solar storm. A higher number means a lower dose.",
   kp:"How disturbed the Earth's magnetic field is, from 0 (calm) to 9 (extreme storm). From 5 on, the field lets more particles in at middle latitudes.",
   pregnant:"In the European Union the dose of an unborn child must stay below 1 mSv for the rest of the pregnancy once it is declared."};
@@ -109,13 +109,24 @@ function showParticles(answer){
   addElement(details,"p","Whole flight, largest first:","soft");const add=addTable(details,["Particle","Dose","Share","Where it comes from"]);
   for(const name of names.sort((a,b)=>doses[b]-doses[a])){const cells=add(["",doses[name].toFixed(1)+" µSv",(100*doses[name]/answer.effectiveDose).toFixed(0)+" %",particles[name][2]]);
     addElement(cells[0],"span",undefined,"key").style.background=particles[name][1];cells[0].append(particles[name][0])}}
+const effectNames={neutrons:"Neutrons",neutronsBelow1:"below 1 MeV",neutrons1To20:"1 to 20 MeV",neutrons20To200:"20 to 200 MeV",neutronsAbove200:"above 200 MeV",protons:"Protons",muons:"Muons",electrons:"Electrons and positrons",photons:"Photons",all:"All together"};
+function showBodyEffects(answer){ // change of the dose from each particle with more weight, applied to this flight
+  const effects=answer.size&&answer.size.particleEffects;if(!effects||!effects.length)return;
+  const details=addElement(result,"details");addElement(details,"summary","How more "+Object.keys(answer.size.changes).join(" or ")+" changes the dose from each particle");
+  addElement(details,"p","Extra tissue does two things. It stops slow and weakly penetrating particles before they reach the organs. But energetic protons and neutrons break up nuclei in it, which makes new particles, and energetic photons start small showers of electrons in it. The table shows the net change of the dose with "+answer.size.weightChange+" kg more at your height, and what it means for the galactic dose of this flight.");
+  const tissues=["fat","muscle"].filter(tissue=>effects.some(effect=>effect[tissue])),isBand=effect=>/\d/.test(effect.particle),show=change=>change?signed(100*change[0],2)+" % ± "+(100*change[1]).toFixed(2):"";
+  const add=addTable(details,["Particle entering the body",...tissues.map(tissue=>"With more "+tissue),"This flight, with more fat"]);
+  for(const effect of effects.filter(effect=>!isBand(effect)).flatMap(effect=>effect.particle==="neutrons"?[effect,...effects.filter(isBand)]:[effect])){const doses=answer.speciesDoses,dose=effect.particle==="all"?answer.galacticDose:doses[effect.particle];
+    const cells=add(["",...tissues.map(tissue=>show(effect[tissue])),dose===undefined||!effect.fat?"":signed(dose*effect.fat[0],3)+" µSv"]);
+    if(isBand(effect))cells[0].style.paddingLeft="20px";else if(particles[effect.particle])addElement(cells[0],"span",undefined,"key").style.background=particles[effect.particle][1];cells[0].append(effectNames[effect.particle])}
+  addElement(details,"p","From Geant4 simulations in the cockpit at 35 000 ft and middle latitudes, of a man and a woman who gain about 25 and 50 kg, scaled to "+answer.size.weightChange+" kg. The ± is the statistical uncertainty (one standard deviation).","soft")}
 function showCodes(answer,companyDose){
   const details=addElement(result,"details");details.open=companyDose>0;addElement(details,"summary","What standard airline dose codes predict");
   addElement(details,"p","Galactic cosmic rays only, outside the aircraft. The first row is this calculator on the same basis; the aircraft itself then lowers the dose in the cockpit.","soft");
   const add=addTable(details,["Code","Effective dose","Ambient dose H*(10)",...(companyDose>0?["Your company compared with it"]:[]),"Note"]);
   for(const code of answer.standardCodes)add([code.name,code.effectiveDose.toFixed(1)+" µSv",code.ambientDose.toFixed(1)+" µSv",...(companyDose>0?[signed(100*(companyDose/code.effectiveDose-1),0)+" %"]:[]),code.note]);
   if(companyDose>0)addElement(details,"p","Your company reported "+companyDose.toFixed(1)+" µSv. Standard codes usually differ from each other by about 11 % (one standard deviation), so differences up to about 20 to 25 % are normal, and an assumed path can add more. A match shows that the number is plausible. It cannot show which code the company uses.");
-  addElement(details,"p","EPCARD, SIEVERT, AVIDOS and PCAire are missing because no version was found that can run on this computer.","soft")}
+  addElement(details,"p","EPCARD, SIEVERT, AVIDOS and PCAire are missing because no version was found that can be run here.","soft")}
 // The web site version (website/) defines calculateLocally, which computes in the browser; the installed one asks its own server on this computer
 const askServer=async fields=>(await fetch("/dose",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(fields)})).json();
 form.addEventListener("submit",async event=>{event.preventDefault();result.hidden=false;result.replaceChildren(document.createTextNode("Reading space weather and computing…"));
@@ -133,7 +144,7 @@ form.addEventListener("submit",async event=>{event.preventDefault();result.hidde
     row("What a cockpit dosimeter should show",answer.ambientDose.toFixed(1)+" µSv (ambient dose equivalent)","ambient");
     if(answer.pregnant)row("Share of the 1 mSv limit for the unborn child",(answer.effectiveDose/10).toFixed(1)+" %","pregnant");
     row("Solar activity",answer.solarActivityIndex.toFixed(0)+" MV, "+answer.solarActivitySource,"activity");if(answer.highestKp!==null)row("Highest magnetic storm index Kp",answer.highestKp.toFixed(1),"kp");
-    showParticles(answer);showCodes(answer,companyDose);
+    showParticles(answer);showBodyEffects(answer);showCodes(answer,companyDose);
     const cycle=answer.solarCycleDoses;addElement(result,"h2","This flight and the same path over the solar cycle");
     result.append(drawBars([["This flight",answer.effectiveDose,true],["Solar minimum, average",cycle.solarMinimum],["Two whole cycles, average",cycle.average],["Solar maximum, average",cycle.solarMaximum]]));
     addElement(result,"h2","Altitude");const altitude=answer.profile.altitude,feet=value=>Math.round(value).toLocaleString("en")+" ft";

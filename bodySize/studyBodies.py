@@ -1,5 +1,5 @@
 """The bodies of the study: builds them, simulates them in the cockpit spectra, and writes bodyDoses and tissueDoses tables.
-Usage: python studyBodies.py layers|sizes|equator|extra
+Usage: python studyBodies.py sizes|equator|extra|summary
 
 Every ratio is taken to the reference body of the same sex. A body whose weight changes with its height at the same girth is 'girth'
 scaled with the reference mass per length."""
@@ -8,20 +8,20 @@ import sys
 import pandas as pd
 
 from bodyAnalysis import tissueDoses, weightedDose
-from buildBody import buildBody, buildLayeredBody, muscleTrunk, residualTissueTrunk, writeBody
+from buildBody import buildBody, writeBody
 from runSimulations import outputFolder, runAll, studyFolder
 
 eventCount, seeds = 200000, (1, 2, 3, 4, 5)  # one million particles per body, for a statistical uncertainty near 1 %
 extraSeeds = range(6, 16)  # further runs of the bodies that every comparison leans on, at mid-latitude
-extraLayer = 50.0  # mm
 # name: (sex, height in cm, weight in kg, method)
 sizedBodies = {"male.light": ("male", 176, 58, "girth"), "male.girth100": ("male", 176, 100, "girth"), "male.fat100": ("male", 176, 100, "fat"),
                "male.girth130": ("male", 176, 130, "girth"), "male.fat130": ("male", 176, 130, "fat"),
+               "male.muscle100": ("male", 176, 100, "muscle"),
                "male.short": ("male", 160, 73 * 160 / 176, "girth"), "male.tall": ("male", 195, 73 * 195 / 176, "girth"),
                "female.light": ("female", 163, 48, "girth"), "female.girth85": ("female", 163, 85, "girth"), "female.fat85": ("female", 163, 85, "fat"),
                "female.girth110": ("female", 163, 110, "girth"), "female.fat110": ("female", 163, 110, "fat"),
+               "female.muscle85": ("female", 163, 85, "muscle"),
                "female.short": ("female", 150, 60 * 150 / 163, "girth"), "female.tall": ("female", 180, 60 * 180 / 163, "girth")}
-layeredBodies = {f"{sex}.{name}Layer": (sex, tissue) for sex in ("male", "female") for name, tissue in (("fat", residualTissueTrunk), ("muscle", muscleTrunk))}
 
 
 def buildAll():
@@ -31,10 +31,6 @@ def buildAll():
         organs, voxel, mass = buildBody(sex, height, weight, method)
         writeBody(outputFolder / f"{name}.body", sex, organs, voxel)
         rows.append((name, sex, height, mass, method))
-    for name, (sex, tissue) in layeredBodies.items():
-        organs, voxel, mass = buildLayeredBody(sex, tissue, extraLayer)
-        writeBody(outputFolder / f"{name}.body", sex, organs, voxel)
-        rows.append((name, sex, 176 if sex == "male" else 163, mass, "layer"))
     return pd.DataFrame(rows, columns=["body", "sex", "height", "mass", "method"]).set_index("body")
 
 
@@ -63,14 +59,17 @@ def summarise(bodies, spectrum):
 
 
 if __name__ == "__main__":
-    # Stages, so that the first results come early: the reference bodies with the layers, then the heights and weights, then the equator.
+    # Stages: the heights and weights, a subset at the equator, further seeds, and only the summary of the finished runs
     stage = sys.argv[1]
     bodies = buildAll()
-    layerNames = ["male.reference", "female.reference", *layeredBodies]
-    stageBodies = {"layers": layerNames, "sizes": list(bodies.index), "equator": [*layerNames, "male.fat130", "female.fat110", "male.light", "female.light"]}
+    stageBodies = {"sizes": list(bodies.index), "equator": ["male.reference", "female.reference", "male.fat130", "female.fat110", "male.light", "female.light"]}
     if stage == "extra":  # adds the further seeds, then summarises all the mid-latitude runs again
-        runAll([(name, "midLatitude", eventCount, seed) for seed in extraSeeds for name in ("male.reference", "female.reference", "male.fat100", "female.fat85")])
+        runAll([(name, "midLatitude", eventCount, seed) for seed in extraSeeds for name in ("male.reference", "female.reference", "male.fat100", "female.fat85", "male.muscle100", "female.muscle85")])
         stage = "sizes"
+    if stage == "summary":
+        stage, bodies = "sizes", bodies[[any(outputFolder.glob(f"{name}.midLatitude.{eventCount}.*.csv")) for name in bodies.index]]
+        stageBodies["sizes"] = list(bodies.index)
+        seeds = ()
     selected = bodies.loc[stageBodies[stage]]
     spectrum = "equator" if stage == "equator" else "midLatitude"
     print(selected.round(1).to_string(), flush=True)
