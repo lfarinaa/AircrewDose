@@ -1,0 +1,9 @@
+pair,direction,duration,dose,meanDoseRate,response,largestIncrease,highestDoseTakeOff,largestDecrease,lowestDoseTakeOff
+Paris and New York,eastbound,6.23333,33.2921,5.34098,2.53111,0.00446,14,-0.0043,3
+Paris and New York,westbound,7.31667,31.93636,4.36488,1.97657,0.00504,13,-0.00462,2
+Paris and San Francisco,eastbound,9.25,50.1402,5.42056,2.59348,0.00242,15,-0.00237,2
+Paris and San Francisco,westbound,11.63333,54.69564,4.70163,2.45942,0.00627,13,-0.00581,2
+Paris and Tokyo,eastbound,10.66667,40.68183,3.81392,2.18524,0.00095,4,-0.00109,16
+Paris and Tokyo,westbound,12.81667,50.04625,3.90478,2.27139,0.00585,3,-0.00531,16
+Johannesburg and Sydney,eastbound,11.48333,50.26219,4.37697,2.33941,0.00157,2,-0.00167,14
+Johannesburg and Sydney,westbound,13.75,57.36442,4.17196,2.29922,0.00569,2,-0.00524,15
