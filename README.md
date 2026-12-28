@@ -45,7 +45,7 @@ Westbound flights take longer, and on three of the four routes they give more do
 
 <p align="center"><img src="docs/figures/bodies.png" alt="Four of the simulated bodies in three dimensions with their bones and organs, and a slice of each at the height of the kidneys" width="800"></p>
 
-The human bodies are simulated with Geant4. Extra tissue lowers the dose from neutrons below 20 MeV and raises it from neutrons above 200 MeV. The effects nearly cancel, so 5 kg more fat lowers the dose by about 0.6 %.
+The human bodies are simulated with Geant4. Extra tissue lowers the dose from neutrons below 20 MeV and raises it from neutrons above 200 MeV. The effects nearly cancel, so 5 kg more fat lowers the dose by about 0.6 %. The extra tissue is a layer under the skin, and the body is simulated without the cabin or a seat. The [manual](docs/MANUAL.md#simplifications-of-the-simulations) lists all simplifications.
 
 ```
 tools/fetchData.sh

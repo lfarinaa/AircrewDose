@@ -61,7 +61,7 @@ The effective dose is defined for a reference person, and it is the quantity of 
   - 10 % at 10 km (Roy, Sarkar and Lee 2021, https://arxiv.org/abs/2112.07911), with bodies of a third type and a field that depends on the direction. The reason for this larger value is not known.
 - **Pregnancy** shows the dose as a share of the 1 mSv limit for the unborn child.
 - **Height and weight** also change only the second number. Their effect was simulated with Geant4 (`bodySize/`): the ICRP reference bodies, made taller, shorter, wider, or with fat or muscle under the skin, in the cockpit spectrum of PARMA. The dose follows the weight over the height, relative to the reference body, to a small negative power. The effect is only a few percent, because extra tissue shields the organs but also produces secondary particles. Height and weight do not distinguish fat from a larger frame. For a heavier person the calculator uses the middle of the two effects, and their difference is part of the uncertainty.
-- **5 kg more fat or muscle** shows the change for tissue added under the skin at the same height, scaled down from simulated bodies that gain 25 to 50 kg. A drop-down list splits the change by the particle that enters the body. The dose varies as (m / m_ref)^q at a given height, where
+- **5 kg more fat or muscle** shows the change for a layer of tissue added under the skin at the same height, on top of the fat that is already there, scaled down from simulated bodies that gain 25 to 50 kg. A drop-down list splits the change by the particle that enters the body. The dose varies as (m / m_ref)^q at a given height, where
   - m is the weight of the body (kg) and m_ref that of the reference body,
   - q is the size exponent (dimensionless), fitted as -0.094 ± 0.016 for fat, -0.060 ± 0.022 for muscle and -0.015 ± 0.012 for a body scaled as a whole. The difference between fat and muscle is within the uncertainties.
 
@@ -88,11 +88,32 @@ The other bodies are made from these two.
 | height | all voxels are stretched along the body | 150 and 180 cm (woman), 160 and 195 cm (man) |
 | whole body wider or thinner | all voxels are scaled across the body | 48, 85 and 110 kg (woman), 58, 100 and 130 kg (man) |
 | more fat | fat is added under the skin below the head | 85 and 110 kg (woman), 99 and 129 kg (man) |
-| more muscle | muscle is added under the skin below the head | 84 kg (woman), 102 kg (man) |
+| more muscle | muscle is added under the skin below the head, on top of the fat | 84 kg (woman), 102 kg (man) |
 
-The layer of fat of the man of 99 kg is about 1.5 cm thick. The particles of the cockpit spectrum arrive from all directions, and Geant4 follows them and the new particles they make through the body. The energy they leave in each organ gives its dose, and the tissue weighting factors of ICRP Publication 103 combine the organs.
+The particles of the cockpit spectrum arrive from all directions, and Geant4 follows them and the new particles they make through the body. The energy they leave in each organ gives its dose, and the tissue weighting factors of ICRP Publication 103 combine the organs.
 
-The added tissue is a simplification. Real people also store fat around the organs, and real muscle grows below the fat, whereas the simulated layer lies on top of it. The bodies are straight with the arms at the sides, and the seat and the sitting posture of a pilot are not included.
+### Simplifications of the simulations
+**Added fat and muscle.** Both are a layer of even thickness, placed directly under the skin of the trunk, arms and legs.
+
+- The layer lies on top of the fat that the body already has. The bodies with more muscle therefore have muscle, then fat, then the added muscle, then skin. Real muscle grows below the fat, so the result for muscle only shows what a layer of that material does.
+- 5 kg correspond to a layer of about 3 mm. The simulated bodies have thicker layers, about 1.5 cm in the man of 99 kg, and the change for 5 kg is scaled down from them.
+- About 40 % of the added surface is on the trunk and 60 % on the arms and legs. Real fat also collects at the belly and around the organs, which these bodies do not show.
+- The size correction for a person heavier than the reference body uses the mean of the effect of this fat layer and that of a body scaled as a whole. The muscle layer does not enter it.
+
+**Surroundings and posture.** Only the body is simulated.
+
+- The body is alone in vacuum. The cabin, the seat, the instruments, the fuel and other people are not in the simulation. The aircraft enters only through the cockpit spectrum of PARMA, for an aircraft of 245 t.
+- The body is straight, with the arms at the sides. The particles arrive equally from all directions, so it makes no difference whether it stands or lies. A sitting body has another shape. For another family of bodies, the dose in the sitting and the standing posture differed by about 1 % (Alves et al. 2016, https://doi.org/10.1088/0952-4746/36/4/885, abstract).
+- In flight more particles come from above than from below. This is not included.
+
+**Radiation field.** All bodies were simulated in one field, at 10.7 km (35 000 ft), a cutoff rigidity of 2 GV and a solar activity index of 70 MV. The same size correction is used for every route and date.
+
+- The field contains neutrons, protons, muons, electrons, positrons and photons. Helium and heavier nuclei are missing, and the size correction is applied to their dose as well.
+- The dose is weighted with the radiation weighting factor of the particle that enters the body, as in the definition of the effective dose.
+
+**Accuracy.** In the same field, the mean of the two reference bodies agrees with the coefficients of ICRP Publication 116 within 2.1 ± 1.7 %. The largest deviations of a single particle type are 11 ± 7 % for photons, 9 ± 4 % for electrons and 8 ± 4 % for neutrons (`bodySize/checkReference.py`). The uncertainties given with the size effects are statistical. They do not include the simplifications listed here.
+
+**Better bodies.** Published libraries have bodies of many heights and weights. The library of the University of Florida and the Memorial Sloan Kettering Cancer Center has 357 adults, whose weight changes mainly through fat under the skin (Dawson et al. 2025, https://doi.org/10.1088/1361-6560/ae1dc5). A version for military staff grows the muscle into the fat (Smither et al. 2025, https://www.osti.gov/pages/servlets/purl/2584501). No public download of these bodies was found in December 2026.
 
 ## Uncertainty
 The printed standard uncertainty is 11 %, the spread of 11 codes around their median in EURADOS Report 2012-03. It applies to the galactic part and does not include the error of an assumed path. The solar particle part is known to a factor of about 2.

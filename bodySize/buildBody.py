@@ -1,8 +1,9 @@
 """Builds a voxel body of a chosen height and weight from an ICRP Publication 110 reference body (key icrp110), for bodyDose.cc.
 
-The reference body is stretched along its axis to the height. The weight is then reached in one of two ways, which bracket real bodies:
+The reference body is stretched along its axis to the height. The weight is then reached in one of three ways:
   - girth: all tissues are scaled across the axis, so organs, muscle and fat grow or shrink together;
-  - fat: adipose tissue is added under the skin below the head, one voxel at a time (only for bodies heavier than the stretched one)."""
+  - fat: adipose tissue is added under the skin below the head, one voxel at a time (only for bodies heavier than the stretched one);
+  - muscle: the same with muscle. The layer lies on top of the fat of the body, whereas real muscle grows below it."""
 import argparse
 from functools import lru_cache
 from pathlib import Path
@@ -111,7 +112,7 @@ if __name__ == "__main__":
     parser.add_argument("sex", choices=referenceBodies)
     parser.add_argument("height", type=float)
     parser.add_argument("weight", type=float)
-    parser.add_argument("method", choices=["girth", "fat"])
+    parser.add_argument("method", choices=["girth", "fat", "muscle"])
     parser.add_argument("output")
     arguments = parser.parse_args()
     organs, voxel, mass = buildBody(arguments.sex, arguments.height, arguments.weight, arguments.method)

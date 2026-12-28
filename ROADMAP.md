@@ -9,3 +9,4 @@
 - Include the direction of arrival of solar particles (AniMAIRE).
 - Estimate the uncertainty of the solar particle dose.
 - Repeat the comparison of the female and the male dose with bodies that are not based on ICRP Publication 110.
+- Let added muscle grow below the fat, and use bodies from a published library of sizes when one can be downloaded.
