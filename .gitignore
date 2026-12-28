@@ -26,4 +26,5 @@ bodySize/output/
 # Web site: the pages and the weather record are built; the model tables are tracked, so that publishing needs none of the third-party codes
 website/site/*.html
 website/site/*.js
+website/site/figures/
 website/site/data/weather.*

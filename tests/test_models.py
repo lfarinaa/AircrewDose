@@ -205,3 +205,11 @@ def testProfileSplitsTheDoseByParticle():
     dose = computeFlightDose(assumedFlightPath("MAD", "JFK", departureTime), wIndex=70.0, kpIndex=0.0, useLiveProtons=False, withComparisons=False)
     parts = dose.profile[[f"{name}DoseRate" for name in dose.speciesDoses]].sum(axis=1)
     assert np.allclose(parts, dose.profile["galacticDoseRate"]) and sum(dose.speciesDoses.values()) == pytest.approx(dose.galacticDose)
+
+
+def testManualPageShowsFiguresAndLists():
+    """The manual page shows its figures as pictures, and no line keeps the marks of the source text."""
+    from aircrewdose.webPage import manualFigures, manualPage
+    page = manualPage()
+    assert manualFigures() and all(f'<img src="{figure}"' in page for figure in manualFigures())
+    assert not any(mark in page for mark in ("&lt;p ", "&lt;img", "&lt;https", "<p>  - "))

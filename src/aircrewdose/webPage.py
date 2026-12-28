@@ -16,17 +16,28 @@ from .report import resultDictionary
 
 pageFile = Path(__file__).with_name("webPage.html")
 manualFile = repositoryFolder / "docs" / "MANUAL.md"
+figurePattern = re.compile(r'<img src="(figures/\w+\.png)" alt="([^"]*)"')  # a figure in the manual, with its address and its description
 # The browser refuses any connection of the page to another computer (Content Security Policy)
-securityPolicy = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+securityPolicy = "default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 localNames = ("127.0.0.1", "localhost")  # names under which the page may be asked for, so that no other web site can reach it
 largestRequest = 5_000_000  # bytes, room for a path with one point per second
 
 
+def manualFigures():
+    """Addresses of the figures in the manual, relative to the manual."""
+    return [figure[1] for figure in figurePattern.finditer(manualFile.read_text())]
+
+
 def manualPage():
-    """The manual (docs/MANUAL.md) as a web page: headings, tables, lists, bold text, code and paragraphs. Links to other files are shown as text."""
+    """The manual (docs/MANUAL.md) as a web page: headings, tables, lists, bold text, code, figures, web addresses and paragraphs. Links to other files are shown as text."""
     lines, inTable, inList = [], False, False
     for line in manualFile.read_text().splitlines():
-        text = html.escape(line, quote=False)
+        figure = figurePattern.search(line)
+        if figure:
+            lines.append(f'<img src="{figure[1]}" alt="{html.escape(figure[2])}">')
+            continue
+        text = re.sub(r"&lt;(https://\S+?)&gt;", r'<a href="\1">\1</a>', html.escape(line, quote=False))
+        text = re.sub(r"^  - ", "- ", text)  # an indented item becomes an item of the same list
         text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", re.sub(r"`(.+?)`", r"<code>\1</code>", re.sub(r"\[(.+?)\]\(.+?\)", r"\1", text)))
         isRow, isItem = text.startswith("|"), text.startswith("- ")
         lines += ["<table>"] * (isRow and not inTable) + ["</table>"] * (inTable and not isRow) + ["<ul>"] * (isItem and not inList) + ["</ul>"] * (inList and not isItem)
@@ -41,7 +52,7 @@ def manualPage():
             lines.append(f"<h{level}>{text.lstrip('# ')}</h{level}>")
         elif text:
             lines.append(f"<p>{text}</p>")
-    style = "body{font:16px/1.55 system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 16px;color-scheme:light dark}td{border:1px solid #8886;padding:5px 9px}table{border-collapse:collapse}"
+    style = "body{font:16px/1.55 system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 16px;color-scheme:light dark}img{max-width:100%}td{border:1px solid #8886;padding:5px 9px}table{border-collapse:collapse}"
     return f'<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Manual</title><style>{style}</style><p><a href="/">Back to the calculator</a></p>' + "\n".join(lines)
 
 
@@ -63,10 +74,10 @@ class CalculatorHandler(BaseHTTPRequestHandler):
     """Serves the page (GET /) and the calculation (POST /dose, JSON in and out)."""
 
     def sendContent(self, status, contentType, content):
-        """Sends one response; content is a string."""
-        body = content.encode()
+        """Sends one response; content is a string, or bytes for a figure."""
+        body = content if isinstance(content, bytes) else content.encode()
         self.send_response(status)
-        self.send_header("Content-Type", contentType + "; charset=utf-8")
+        self.send_header("Content-Type", contentType if isinstance(content, bytes) else contentType + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Content-Security-Policy", securityPolicy)
         self.send_header("Referrer-Policy", "no-referrer")
@@ -79,13 +90,15 @@ class CalculatorHandler(BaseHTTPRequestHandler):
         return self.headers.get("Host", "").rsplit(":", 1)[0] in localNames
 
     def do_GET(self):
-        """Serves the page and the manual."""
+        """Serves the page, the manual and its figures."""
         if not self.isLocal():
             self.sendContent(403, "text/plain", "Only available on this computer")
         elif self.path == "/":
             self.sendContent(200, "text/html", pageFile.read_text())
         elif self.path == "/manual":
             self.sendContent(200, "text/html", manualPage())
+        elif self.path[1:] in manualFigures():
+            self.sendContent(200, "image/png", (manualFile.parent / self.path[1:]).read_bytes())
         else:
             self.sendContent(404, "text/plain", "Not found")
 

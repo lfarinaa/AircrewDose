@@ -529,9 +529,13 @@ Predictions of all available codes for a path (list of dictionaries with name, e
 
 The calculator as a web page served on this computer only (address 127.0.0.1).
 
+### `manualFigures()`
+
+Addresses of the figures in the manual, relative to the manual.
+
 ### `manualPage()`
 
-The manual (docs/MANUAL.md) as a web page: headings, tables, lists, bold text, code and paragraphs. Links to other files are shown as text.
+The manual (docs/MANUAL.md) as a web page: headings, tables, lists, bold text, code, figures, web addresses and paragraphs. Links to other files are shown as text.
 
 ### `doseFromRequest(request)`
 
@@ -543,7 +547,7 @@ Serves the page (GET /) and the calculation (POST /dose, JSON in and out).
 
 #### `CalculatorHandler.sendContent(self, status, contentType, content)`
 
-Sends one response; content is a string.
+Sends one response; content is a string, or bytes for a figure.
 
 #### `CalculatorHandler.isLocal(self)`
 
@@ -551,7 +555,7 @@ Whether the request names this computer as its host.
 
 #### `CalculatorHandler.do_GET(self)`
 
-Serves the page and the manual.
+Serves the page, the manual and its figures.
 
 #### `CalculatorHandler.do_POST(self)`
 
