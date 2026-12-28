@@ -1,11 +1,13 @@
 """Space weather for the time of a flight: solar activity from the Oulu neutron monitor, geomagnetic activity (Kp) from GFZ
 Potsdam, and solar protons from the GOES satellites."""
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
-from io import StringIO
+from io import BytesIO, StringIO
 
+import h5py
 import numpy as np
 import pandas as pd
 import requests
@@ -17,6 +19,9 @@ from .paths import cacheFolder, parmaFolder
 neutronMonitorAddress = "https://www.nmdb.eu/nest/draw_graph.php"  # Neutron Monitor Database (NMDB), non-commercial use
 kpAddress = "https://kp.gfz.de/app/json/"  # GFZ Potsdam, CC BY 4.0 (Matzka et al. 2021, https://doi.org/10.1029/2020SW002641)
 goesAddress = "https://services.swpc.noaa.gov/json/goes/primary/"  # United States National Oceanic and Atmospheric Administration
+# Reprocessed GOES proton archive (SGPS level 2, 5-minute means), United States National Centers for Environmental Information
+goesArchiveAddress = "https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/goes19/l2/data/sgps-l2-avg5m/"
+goesArchiveStart = datetime(2025, 4, 7, tzinfo=timezone.utc)  # GOES-19 became the primary satellite, https://www.swpc.noaa.gov
 requestHeaders = {"User-Agent": "Mozilla/5.0 (aircrewdose)"}  # NMDB refuses the default agent of the requests library
 requestTimeout = 60  # s
 
@@ -31,6 +36,10 @@ solarRotation = 27  # days, synodic rotation period of the Sun, the averaging ti
 
 class SpaceWeatherError(RuntimeError):
     """A space weather source could not be read or has no data for the requested time."""
+
+
+class MissingDayError(SpaceWeatherError):
+    """The GOES archive has no file for a day."""
 
 
 def download(address, parameters=None):
@@ -68,6 +77,12 @@ def ouluCounts(start, end, resolution=60):
 
 
 @lru_cache(maxsize=1)
+def ouluSurveyCountRate():
+    """Mean count rate (counts/s) of the Oulu monitor in the solar minimum of 1996-1997, when the modulation potential was 400 MV."""
+    return float(ouluCounts(datetime(1996, 1, 1, tzinfo=timezone.utc), datetime(1998, 1, 1, tzinfo=timezone.utc), resolution=1440).mean())
+
+
+@lru_cache(maxsize=1)
 def monitorResponseCurve():
     """PARMA's prediction for the Oulu monitor: W-index values (MV) and the count rates at them (hundreds of counts per hour)."""
     wIndexValues = np.linspace(-100.0, 300.0, 81)  # MV; wider than the range of PARMA's daily table since 1951 (-79 to 244)
@@ -87,19 +102,25 @@ def wIndexFromCounts(ouluCountRate):
 
 @lru_cache(maxsize=1)
 def dailyWIndexTable():
-    """PARMA's own daily W-index (pandas Series, MV, indexed by date); days without data are left out."""
+    """PARMA's own daily W-index (pandas Series, MV, indexed by date); days without data are left out.
+
+    The table marks the days with a ground-level event, when solar particles add to the count rate of the monitors and make the index too
+    low. On those days the index is at least the linear interpolation between the nearest unmarked days."""
     with open(parmaFolder / "input" / "FFPtable.day") as tableFile:
         firstYear, lastYear = map(int, tableFile.readline().split()[:2])
         rows = [line.split() for line in tableFile if line.strip()]
-    dates, values = [], []
+    dates, values, isMarked = [], [], []
     for row in rows:
         for year, text in zip(range(firstYear, lastYear + 1), row[2:]):
             value = float(text)
             if value > -99.0:  # -100 marks a day without data
                 dates.append(f"{year}-{int(row[0]):02d}-{int(row[1]):02d}")
-                values.append(value - 10000.0 if value > 1000.0 else value)  # 10000 is added on days with a ground-level event
-    series = pd.Series(values, index=pd.to_datetime(dates, errors="coerce"))
-    return series[series.index.notna()].sort_index()
+                isMarked.append(value > 1000.0)  # 10000 is added on days with a ground-level event
+                values.append(value - 10000.0 if value > 1000.0 else value)
+    table = pd.DataFrame({"wIndex": values, "isMarked": isMarked}, index=pd.to_datetime(dates, errors="coerce"))
+    table = table[table.index.notna()].sort_index()
+    interpolated = table["wIndex"].mask(table["isMarked"]).interpolate(method="time")
+    return table["wIndex"].where(~table["isMarked"], np.fmax(table["wIndex"], interpolated))
 
 
 @dataclass(frozen=True)
@@ -159,3 +180,68 @@ def goesProtons():
     if table.dropna().empty:
         raise SpaceWeatherError("The GOES proton files hold no complete measurements")
     return table.resample("1h").mean()
+
+
+def archivedProtonDay(day):
+    """GOES-19 proton fluxes of one past day as hourly means, with the columns of goesProtons. The mean of the two telescopes, which look
+    east and west, is taken. The archive appears after one day; the numbers are cached."""
+    cacheFile = cacheFolder / f"goes19_{day:%Y%m%d}.csv"
+    if cacheFile.exists():
+        table = pd.read_csv(cacheFile, index_col=0)
+        table.index = pd.to_datetime(table.index, utc=True)
+        return table
+    folder = f"{goesArchiveAddress}{day:%Y}/{day:%m}/"
+    versions = re.findall(rf"sci_sgps-l2-avg5m_g19_d{day:%Y%m%d}_v[\d-]+\.nc", archiveListing(folder))
+    if not versions:
+        raise MissingDayError(f"The GOES archive has no protons for {day:%Y-%m-%d}")
+    try:
+        response = requests.get(folder + max(versions), headers=requestHeaders, timeout=requestTimeout)
+        response.raise_for_status()
+    except requests.RequestException as problem:
+        raise SpaceWeatherError(f"Cannot read the GOES archive: {problem}") from problem
+    with h5py.File(BytesIO(response.content)) as archive:
+        seconds = archive["time"][...]
+        differential = np.where(archive["AvgDiffProtonFlux"][...] >= 0, archive["AvgDiffProtonFlux"][...], np.nan) * 1000.0  # per keV to per MeV
+        integral = np.where(archive["AvgIntProtonFlux"][...] >= 0, archive["AvgIntProtonFlux"][...], np.nan)
+    times = pd.Timestamp("2000-01-01 12:00", tz="UTC") + pd.to_timedelta(seconds, unit="s")
+    channelP9, channelP10 = 11, 12  # positions of the channels in the files (P1, P2A, P2B, P3 to P7, P8A to P8C, P9, P10)
+    table = pd.DataFrame({"flux201": differential[:, :, channelP9].mean(axis=1), "flux334": differential[:, :, channelP10].mean(axis=1),
+                          "integral500": integral.mean(axis=1)}, index=times).resample("1h").mean()
+    cacheFolder.mkdir(exist_ok=True)
+    table.to_csv(cacheFile)
+    return table
+
+
+@lru_cache(maxsize=None)
+def archiveListing(folder):
+    """List of the files in one monthly folder of the GOES archive (text of the page)."""
+    return download(folder)
+
+
+def archivedProtons(start, end):
+    """Hourly GOES-19 proton fluxes from the day of start to the day of end (columns as in goesProtons). Days without a file in the
+    archive are left out; an archive that cannot be read raises SpaceWeatherError."""
+    days = pd.date_range(start.date(), end.date(), freq="D")
+
+    def readDay(day):
+        """Fluxes of one day, or None when the archive has no file for it."""
+        try:
+            return archivedProtonDay(day)
+        except MissingDayError:
+            return None
+
+    with ThreadPoolExecutor(6) as executor:
+        tables = [table for table in executor.map(readDay, days) if table is not None]
+    if not tables:
+        raise SpaceWeatherError(f"The GOES archive has no protons between {start:%Y-%m-%d} and {end:%Y-%m-%d}")
+    return pd.concat(tables).sort_index()
+
+
+# Years around the activity minima and maxima of solar cycles 23 to 25 (sunspot number, https://www.sidc.be/SILSO/), and two whole cycles
+solarMinimumYears, solarMaximumYears, solarCycleYears = (2008, 2009, 2019, 2020), (2000, 2001, 2002, 2014, 2024, 2025), tuple(range(1997, 2020))
+
+
+def meanWIndex(years):
+    """Mean of PARMA's daily W-index (MV) over the days of the given years."""
+    table = dailyWIndexTable()
+    return float(table[table.index.year.isin(years)].mean())

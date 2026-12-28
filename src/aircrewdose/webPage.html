@@ -11,13 +11,15 @@ input,select{width:100%;font:inherit;color:var(--ink);background:var(--ground);b
 input[type=checkbox]{width:auto}button{font:inherit;font-weight:600;background:var(--mark);color:var(--paper);border:0;border-radius:5px;padding:9px 20px;margin-top:14px;cursor:pointer}
 details{margin-top:12px}summary{cursor:pointer;color:var(--soft)}.dose{font-size:2.6rem;font-weight:650}.dose small{font-size:1rem;color:var(--soft);font-weight:400}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 18px;margin:12px 0}dt{color:var(--soft)}dd{margin:0;font-variant-numeric:tabular-nums}
-svg{width:100%;height:auto}svg text{fill:var(--soft);font-size:12px}.error{color:#c0392b}
+svg{width:100%;height:auto}svg text{fill:var(--soft);font-size:12px}.error{color:#c0392b}h2{font-size:1rem;margin:22px 0 4px}.chart{position:relative}.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--paper);border-radius:4px;padding:3px 8px;font-size:.8rem;white-space:nowrap;transform:translate(-50%,-130%)}
+.bars{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;align-items:center;font-variant-numeric:tabular-nums}.bar{height:14px;border-radius:0 4px 4px 0;background:var(--line);display:inline-block;margin-right:8px;vertical-align:middle}.bar.this{background:var(--mark)}
 </style></head><body><main><h1>Cosmic radiation dose of a flight</h1>
 <form id="flightForm"><div class="fields">
 <label>Departure (ICAO or IATA)<input name="departure" placeholder="MAD"></label><label>Arrival<input name="arrival" placeholder="JFK"></label>
-<label>Take-off (UTC)<input name="time" type="datetime-local"></label><label>Duration (h), optional<input name="duration" type="number" step="0.1" min="0.2"></label>
+<label>Take-off (UTC), past or future<input name="time" type="datetime-local"></label><label>Duration (h), optional<input name="duration" type="number" step="0.1" min="0.2"></label>
 <label>Cruise flight level, optional<input name="level" type="number" min="50" max="600"></label><label>Aircraft mass (t)<input name="mass" type="number" value="245" min="1" max="999"></label>
 <label>Sex, optional<select name="sex"><option value=""></option><option>female</option><option>male</option></select></label>
+<label>Height (cm), optional<input name="height" type="number" min="120" max="230"></label><label>Weight (kg), optional<input name="weight" type="number" min="30" max="250"></label>
 <label>Pregnant<br><input name="pregnant" type="checkbox"></label></div>
 <details><summary>Use the flown path instead of an assumed one</summary><label>CSV file with the columns time, latitude, longitude, altitude (feet)<input id="pathFile" type="file" accept=".csv"></label></details>
 <button>Compute dose</button></form><section id="result" hidden></section></main>
@@ -25,30 +27,38 @@ svg{width:100%;height:auto}svg text{fill:var(--soft);font-size:12px}.error{color
 const form=document.getElementById("flightForm"),result=document.getElementById("result");
 form.time.value=new Date().toISOString().slice(0,16);
 const addElement=(parent,tag,text,className)=>{const element=document.createElement(tag);if(text!==undefined)element.textContent=text;if(className)element.className=className;parent.append(element);return element};
-function drawChart(profile){
-  const width=900,height=280,left=48,right=56,top=14,bottom=36,namespace="http://www.w3.org/2000/svg";
-  const svg=document.createElementNS(namespace,"svg");svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
-  const lastHour=profile.hours.at(-1),highestRate=Math.max(...profile.doseRate)*1.1,highestAltitude=Math.max(...profile.altitude)*1.1;
-  const toX=hour=>left+(width-left-right)*hour/lastHour,toY=(value,highest)=>height-bottom-(height-top-bottom)*Math.max(value,0)/highest;
-  const add=(name,attributes,text)=>{const node=document.createElementNS(namespace,name);for(const key in attributes)node.setAttribute(key,attributes[key]);if(text)node.textContent=text;svg.append(node)};
-  const points=(values,highest)=>values.map((value,index)=>`${toX(profile.hours[index]).toFixed(1)},${toY(value,highest).toFixed(1)}`).join(" ");
-  add("polyline",{points:points(profile.altitude,highestAltitude),fill:"none",stroke:"var(--soft)","stroke-width":1.5,"stroke-dasharray":"5 4"});
-  add("polyline",{points:points(profile.doseRate,highestRate),fill:"none",stroke:"var(--mark)","stroke-width":2.5});
-  add("line",{x1:left,x2:width-right,y1:height-bottom,y2:height-bottom,stroke:"var(--line)"});
-  for(const part of [0,.5,1]){const rate=highestRate/1.1*part,feet=highestAltitude/1.1*part;
-    add("text",{x:left-6,y:toY(rate,highestRate)+4,"text-anchor":"end"},rate.toFixed(1));add("text",{x:width-right+6,y:toY(feet,highestAltitude)+4},(feet/1000).toFixed(0)+" kft");
-    add("text",{x:toX(lastHour*part),y:height-bottom+16,"text-anchor":"middle"},(lastHour*part).toFixed(1)+" h")}
-  add("text",{x:left,y:height-4},"Solid: dose rate (µSv/h). Dashed: altitude.");return svg}
+function drawChart(hours,values,format){ // one line over the flight time, with a cursor that reads the values
+  const width=900,height=190,left=64,right=16,top=14,bottom=28,namespace="http://www.w3.org/2000/svg",box=document.createElement("div");box.className="chart";
+  const svg=document.createElementNS(namespace,"svg");svg.setAttribute("viewBox",`0 0 ${width} ${height}`);svg.setAttribute("role","img");box.append(svg);
+  const lastHour=hours.at(-1),highest=Math.max(...values)*1.08||1,toX=hour=>left+(width-left-right)*hour/lastHour,toY=value=>height-bottom-(height-top-bottom)*Math.max(value,0)/highest;
+  const add=(name,attributes,text)=>{const node=document.createElementNS(namespace,name);for(const key in attributes)node.setAttribute(key,attributes[key]);if(text)node.textContent=text;svg.append(node);return node};
+  for(const part of [0,.5,1]){const value=highest/1.08*part;add("line",{x1:left,x2:width-right,y1:toY(value),y2:toY(value),stroke:"var(--line)"});
+    add("text",{x:left-8,y:toY(value)+4,"text-anchor":"end"},format(value));add("text",{x:toX(lastHour*part),y:height-8,"text-anchor":["start","middle","end"][part*2]},(lastHour*part).toFixed(1)+" h")}
+  add("polyline",{points:values.map((value,index)=>`${toX(hours[index]).toFixed(1)},${toY(value).toFixed(1)}`).join(" "),fill:"none",stroke:"var(--mark)","stroke-width":2});
+  const cursor=add("circle",{r:4.5,fill:"var(--mark)",stroke:"var(--paper)","stroke-width":2,visibility:"hidden"}),tip=document.createElement("div");tip.className="tip";tip.hidden=true;box.append(tip);
+  svg.addEventListener("pointermove",event=>{const area=svg.getBoundingClientRect(),hour=((event.clientX-area.left)/area.width*width-left)/(width-left-right)*lastHour;
+    let nearest=0;hours.forEach((value,index)=>{if(Math.abs(value-hour)<Math.abs(hours[nearest]-hour))nearest=index});
+    const x=toX(hours[nearest]),y=toY(values[nearest]);cursor.setAttribute("cx",x);cursor.setAttribute("cy",y);cursor.setAttribute("visibility","visible");
+    tip.hidden=false;tip.textContent=hours[nearest].toFixed(1)+" h: "+format(values[nearest]);tip.style.left=Math.min(Math.max(x/width*100,10),90)+"%";tip.style.top=y/height*100+"%"});
+  svg.addEventListener("pointerleave",()=>{tip.hidden=true;cursor.setAttribute("visibility","hidden")});return box}
+function drawBars(rows){const list=document.createElement("div");list.className="bars";const highest=Math.max(...rows.map(row=>row[1]));
+  for(const [name,value,isThis] of rows){addElement(list,"span",name);const cell=addElement(list,"span"),bar=addElement(cell,"span",undefined,isThis?"bar this":"bar");bar.style.width=70*value/highest+"%";cell.append(value.toFixed(1)+" µSv")}return list}
+const signed=(value,digits)=>(value<0?"−":"+")+Math.abs(value).toFixed(digits);
 form.addEventListener("submit",async event=>{event.preventDefault();result.hidden=false;result.replaceChildren(document.createTextNode("Reading space weather and computing…"));
   const fields=Object.fromEntries(new FormData(form)),file=document.getElementById("pathFile").files[0];fields.pregnant=form.pregnant.checked;if(file)fields.pathCsv=await file.text();
   try{const answer=await(await fetch("/dose",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(fields)})).json();result.replaceChildren();
     if(answer.error){addElement(result,"p",answer.error,"error");return}
-    const dose=addElement(result,"div",answer.effectiveDose.toFixed(1)+" µSv ","dose");addElement(dose,"small","effective dose, standard uncertainty about "+answer.uncertainty.toFixed(1)+" µSv");
+    const dose=addElement(result,"div",answer.effectiveDose.toFixed(1)+" µSv ","dose");addElement(dose,"small","effective dose, standard uncertainty of the galactic part about "+answer.uncertainty.toFixed(1)+" µSv");
     addElement(result,"div",answer.path);const list=addElement(result,"dl"),row=(name,value)=>{addElement(list,"dt",name);addElement(list,"dd",value)};
     row("Galactic cosmic rays",answer.galacticDose.toFixed(1)+" µSv");row("Solar particles",answer.solarDose===null?"not assessed":answer.solarDose.toFixed(2)+" µSv");
-    row("Ambient dose equivalent",answer.ambientDose.toFixed(1)+" µSv (galactic)");if(answer.sexSpecificDose!==null)row("Estimate for a "+answer.sex+" body",answer.sexSpecificDose.toFixed(1)+" µSv, not the regulatory quantity");
+    row("Ambient dose equivalent",answer.ambientDose.toFixed(1)+" µSv (galactic)");if(answer.personalDose!==null)row("Estimate for this "+answer.sex+" body",answer.personalDose.toFixed(1)+" µSv, not the regulatory quantity");
+    if(answer.size){row("Effect of height and weight",signed(100*(answer.size.factor-1),1)+" % ± "+(100*answer.size.factorUncertainty).toFixed(1)+", compared with the reference body");
+      for(const [tissue,change] of Object.entries(answer.size.changes))row("With "+answer.size.weightChange+" kg more "+tissue,signed(change.dose,2)+" µSv ("+signed(100*change.relative,1)+" % ± "+(100*change.relativeUncertainty).toFixed(1)+")")}
     if(answer.pregnant)row("Share of the 1 mSv limit for the unborn child",(answer.effectiveDose/10).toFixed(1)+" %");
     row("Solar activity index",answer.solarActivityIndex.toFixed(0)+" MV, "+answer.solarActivitySource);if(answer.highestKp!==null)row("Highest Kp",answer.highestKp.toFixed(1));
-    result.append(drawChart(answer.profile));for(const note of answer.notes)addElement(result,"p","Note: "+note)
+    const cycle=answer.solarCycleDoses;addElement(result,"h2","This flight and the same path over the solar cycle");
+    result.append(drawBars([["This flight",answer.effectiveDose,true],["Solar minimum, average",cycle.solarMinimum],["Two whole cycles, average",cycle.average],["Solar maximum, average",cycle.solarMaximum]]));
+    addElement(result,"h2","Dose rate (µSv/h)");result.append(drawChart(answer.profile.hours,answer.profile.doseRate,value=>value.toFixed(1)+" µSv/h"));
+    addElement(result,"h2","Altitude (feet)");result.append(drawChart(answer.profile.hours,answer.profile.altitude,value=>Math.round(value).toLocaleString("en")+" ft"));for(const note of answer.notes)addElement(result,"p","Note: "+note)
   }catch(problem){result.replaceChildren();addElement(result,"p","The calculation failed: "+problem.message,"error")}});
 </script></body></html>

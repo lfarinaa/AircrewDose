@@ -7,7 +7,7 @@ Run `tools/fetchData.sh` once. It downloads the third-party codes and data into 
 | Command | Result |
 |---|---|
 | `aircrewdose serve` | the calculator as a web page on this computer |
-| `aircrewdose flight MAD JFK --time 2026-12-26T10:00` | dose of a flight on an assumed path; options `--duration` (hours), `--level` (flight level), `--mass` (tonnes), `--sex`, `--pregnant`, `--json` |
+| `aircrewdose flight MAD JFK --time 2026-12-26T10:00` | dose of a flight on an assumed path; options `--duration` (hours), `--level` (flight level), `--mass` (tonnes), `--sex`, `--height` (cm), `--weight` (kg), `--pregnant`, `--json` |
 | `aircrewdose flight --path flown.csv` | dose of a flown path |
 | `aircrewdose logbook flights.csv` | doses and total of many flights; columns `departure, arrival, time` and, optionally, `duration, level, mass` |
 
@@ -22,7 +22,11 @@ The effective dose of a flight is the integral over time of the dose rate from g
 
 **Solar activity.** PARMA's daily index is used where its table has the day. Later days use the Oulu neutron monitor: W is the index at which PARMA predicts the measured count rate. The ratio between the two instruments is fixed with the days of 1996 to 2023. On 1047 later days the index from the monitor differs from the table by a median of -1.4 MV (central 68 % from -6.0 to 4.5 MV), which is 0.7 % in the polar dose rate. Flights in the future use the mean of the last 27 days, one solar rotation.
 
-**Solar particle events.** GOES proton fluxes at 334 MeV and above 500 MeV fix a power law in rigidity, which is folded with the dose responses of MAIRE+ (Hands et al. 2022) above the cutoff. An event is an hourly excess of five standard deviations at 334 MeV. The satellite files hold seven days; for older and future flights the result says that this part was not assessed. The directions of arrival are taken as isotropic, which can be wrong by a large factor in the first hour of an event.
+**Solar particle events.** An event is an hourly excess of five standard deviations in the GOES protons at 334 MeV. The protons come from the live files (last seven days) or from the GOES-19 archive (from 7 April 2025); for earlier and for future flights the result says that this part was not assessed. The spectrum of each hour is a power law in rigidity that steepens at the rigidity of 500 MeV protons. The satellite gives the flux at 334 MeV and above 500 MeV, and the increase of the Oulu neutron monitor gives the steepness above, where the particles that reach flight altitude are. The response of the monitor to protons is that of Mishev et al. (2013). The spectrum above the cutoff is folded with the dose responses of MAIRE+ (Hands et al. 2022).
+
+Satellite and Oulu data of the event of 11 November 2025 predict the increase of the other neutron monitors near sea level within a factor of 0.8 to 1.6 at cutoffs below 2 GV and 1.2 to 2.5 between 2 and 3 GV (`studies/checkStormAgainstMonitors.py`). Above 3 GV the prediction is too high, by a factor of 4 at 3.3 GV and more at 6 GV, where the solar dose is small. The directions of arrival are taken as isotropic, and the doses are hourly means, so the first minutes of an event can be stronger than given here.
+
+On days with a ground-level event, solar particles also raise the count rate of the monitors, which would look like a quiet Sun. The solar activity of those days is therefore at least the interpolation between the days around the event.
 
 **Assumed paths.** Without waypoints, the path is the great circle between the airports with a typical long-haul climb, cruise steps and descent. Airlines often fly longer and different routes, so a flown path is better. The cruise levels are placeholders, and short-haul flights should give `--level` and `--duration`.
 
@@ -31,10 +35,11 @@ The effective dose is defined for a reference person, and it is the quantity of 
 
 - **Sex** gives a second number. Roy, Sarkar and Lee (2021) found 5.72 µSv/h in a female and 5.20 µSv/h in a male reference body at 10 km, 5 % above and below the mean. This is one simulation at one location.
 - **Pregnancy** shows the dose as a share of the 1 mSv limit for the unborn child.
-- **Height and weight** are not inputs. No publication was found that gives their effect in the radiation field of a flight. Published corrections for body weight exist for external photons only, and photons give about 14 % of the dose (Madrid to New York).
+- **Height and weight** also change only the second number. Their effect was simulated with Geant4 (`bodySize/`): the ICRP reference bodies, made taller, shorter, wider, or with fat or muscle under the skin, in the cockpit spectrum of PARMA. The dose follows the weight over the height, relative to the reference body, to a small negative power. Extra tissue shields the organs, but it also produces secondary particles, so the effect is a few percent. Height and weight do not tell fat from a larger frame; for a heavier person the middle of the two is used, and their difference is part of the uncertainty.
+- **5 kg more fat or muscle** shows the change for tissue added under the skin at the same height, interpolated from the much larger simulated layers.
 
 ## Uncertainty
-The printed standard uncertainty is 11 %, the spread of 11 codes around their median in EURADOS Report 2012-03. It does not include the error of an assumed path.
+The printed standard uncertainty is 11 %, the spread of 11 codes around their median in EURADOS Report 2012-03. It does not include the error of an assumed path. It applies to the galactic part; the solar particle part is known to a factor of about 2.
 
 ## Plot conventions
-Defined in `src/aircrewdose/plotStyle.py`: the colormap inferno is reserved for dose rates, solid blue lines are dose rates or doses, dashed grey lines are altitudes, cyan lines on a map are routes, and each particle species has its own colour.
+Defined in `src/aircrewdose/plotStyle.py`: the colormap inferno is reserved for dose rates, solid blue lines are dose rates or doses, dashed grey lines are altitudes, cyan lines on a map are routes, and each particle species has its own colour. In the storm figure blue is the galactic and orange the solar part. In the body size figure blue circles are scaled bodies, red squares added fat and green triangles added muscle.

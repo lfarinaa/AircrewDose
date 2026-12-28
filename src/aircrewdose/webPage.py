@@ -25,7 +25,7 @@ def doseFromRequest(request):
             path = readFlightPath(pathFile.name)
     else:
         path = assumedFlightPath(request["departure"], request["arrival"], datetime.fromisoformat(request["time"]), number("duration"), number("level"))
-    pilot = Pilot(request.get("sex") or None, bool(request.get("pregnant")))
+    pilot = Pilot(request.get("sex") or None, bool(request.get("pregnant")), number("height"), number("weight"))
     return resultDictionary(computeFlightDose(path, pilot, number("mass") or defaultAircraftMass))
 
 

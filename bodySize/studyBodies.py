@@ -1,5 +1,5 @@
 """The bodies of the study: builds them, simulates them in the cockpit spectra, and writes bodyDoses and tissueDoses tables.
-Usage: python studyBodies.py layers|sizes|equator
+Usage: python studyBodies.py layers|sizes|equator|extra
 
 Every ratio is taken to the reference body of the same sex. A body whose weight changes with its height at the same girth is 'girth'
 scaled with the reference mass per length."""
@@ -12,6 +12,7 @@ from buildBody import buildBody, buildLayeredBody, muscleTrunk, residualTissueTr
 from runSimulations import outputFolder, runAll, studyFolder
 
 eventCount, seeds = 200000, (1, 2, 3, 4, 5)  # one million particles per body, for a statistical uncertainty near 1 %
+extraSeeds = range(6, 16)  # further runs of the bodies that every comparison leans on, at mid-latitude
 extraLayer = 50.0  # mm
 # name: (sex, height in cm, weight in kg, method)
 sizedBodies = {"male.light": ("male", 176, 58, "girth"), "male.girth100": ("male", 176, 100, "girth"), "male.fat100": ("male", 176, 100, "fat"),
@@ -41,7 +42,7 @@ def summarise(bodies, spectrum):
     """Weighted dose rates (µSv/h) of every body in one spectrum, their ratios to the reference body with statistical uncertainties, and the
     ratios for neutrons alone; and the ratios of the tissue doses."""
     perHour = 3600e-6  # pSv/s to µSv/h
-    scoreFiles = {name: [outputFolder / f"{name}.{spectrum}.{eventCount}.{seed}.csv" for seed in seeds] for name in bodies.index}
+    scoreFiles = {name: sorted(outputFolder.glob(f"{name}.{spectrum}.{eventCount}.*.csv")) for name in bodies.index}  # all finished seeds
     doses = {name: weightedDose(scoreFiles[name], outputFolder / f"{name}.body", bodies.sex[name]) * perHour for name in bodies.index}
     tissues = {name: tissueDoses(scoreFiles[name], outputFolder / f"{name}.body", bodies.sex[name]) * perHour for name in bodies.index}
     rows, tissueRows = [], []
@@ -51,7 +52,7 @@ def summarise(bodies, spectrum):
         ratio = total.mean() / referenceTotal.mean()
         neutronRatio = doses[name]["neutron"].mean() / doses[reference]["neutron"].mean()
         relativeErrors = [(table.sem() / table.mean()) ** 2 for table in (total, referenceTotal)]
-        rows.append({"body": name, "spectrum": spectrum, "doseRate": total.mean(), "ratio": ratio, "ratioUncertainty": ratio * sum(relativeErrors) ** 0.5,
+        rows.append({"body": name, "spectrum": spectrum, "doseRate": total.mean(), "doseRateUncertainty": total.sem(), "ratio": ratio, "ratioUncertainty": ratio * sum(relativeErrors) ** 0.5,
                      "neutronRatio": neutronRatio})
         for tissue in tissues[name].columns:
             values, referenceValues = tissues[name][tissue], tissues[reference][tissue]
@@ -67,6 +68,9 @@ if __name__ == "__main__":
     bodies = buildAll()
     layerNames = ["male.reference", "female.reference", *layeredBodies]
     stageBodies = {"layers": layerNames, "sizes": list(bodies.index), "equator": [*layerNames, "male.fat130", "female.fat110", "male.light", "female.light"]}
+    if stage == "extra":  # adds the further seeds, then summarises all the mid-latitude runs again
+        runAll([(name, "midLatitude", eventCount, seed) for seed in extraSeeds for name in ("male.reference", "female.reference", "male.fat100", "female.fat85")])
+        stage = "sizes"
     selected = bodies.loc[stageBodies[stage]]
     spectrum = "equator" if stage == "equator" else "midLatitude"
     print(selected.round(1).to_string(), flush=True)

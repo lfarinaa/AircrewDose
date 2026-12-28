@@ -4,9 +4,11 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
+import pandas as pd
 from scipy.optimize import brentq
 
 from .galacticDose import kilometresPerFoot
+from .neutronMonitor import modulationFromCounts, solarIncrease
 from .paths import solarProtonResponseFile
 
 protonMass = 0.93827209  # GeV, rest energy of the proton (Particle Data Group, https://pdg.lbl.gov)
@@ -18,6 +20,8 @@ channel201Energy = np.sqrt(160.0 * 242.0)  # MeV, geometric centre of the GOES c
 channel334Energy = np.sqrt(276.0 * 404.0)  # MeV, geometric centre of the GOES channel P10
 integralThreshold = 500.0                  # MeV, lower edge of the highest GOES integral channel
 spectralIndexRange = (1.5, 15.0)  # Placeholder: search range that contains the rigidity indices fitted to ground-level events
+ouluCutoffRigidity = 0.6  # GV, effective cutoff in November 2025 (Mishev et al. 2026, table 1, key mishev2026)
+smallestIncrease = 0.01  # Placeholder: increase of the Oulu monitor that stands out from its hourly variations
 detectionThreshold = 5.0  # Placeholder: excess, in standard deviations of the hourly quiet-time flux, that counts as an event
 
 
@@ -29,13 +33,39 @@ def rigidityOf(energy):
 
 @dataclass(frozen=True)
 class SolarProtonSpectrum:
-    """Isotropic proton spectrum J(R) = A R^(-γ), where
-      - J is the differential flux in rigidity, protons per (cm² s sr GV),
-      - R is the rigidity (GV),
-      - amplitude A is the flux at 1 GV, in the units of J,
-      - spectralIndex γ is the steepness of the spectrum (dimensionless)."""
+    """Isotropic proton spectrum, a power law in rigidity that steepens at a break: J(R) = A R^(-γ) below R_b, and
+    J(R) = A R_b^(-γ) (R / R_b)^(-γ₂) above, where
+      - J is the differential flux in rigidity, protons per (cm² s sr GV), and R the rigidity (GV),
+      - amplitude A is the flux that the lower part has at 1 GV, in the units of J,
+      - spectralIndex γ and highIndex γ₂ are the steepness below and above the break (dimensionless),
+      - breakRigidity R_b is the break (GV). Without a highIndex the spectrum is a single power law."""
     amplitude: float
     spectralIndex: float
+    breakRigidity: float = np.inf
+    highIndex: float | None = None
+
+    def flux(self, rigidity):
+        """Differential flux (protons per (cm² s sr GV)) at rigidities in GV."""
+        rigidity = np.asarray(rigidity, dtype=float)
+        lower = self.amplitude * rigidity**-self.spectralIndex
+        if self.highIndex is None:
+            return lower
+        atBreak = self.amplitude * self.breakRigidity**-self.spectralIndex
+        return np.where(rigidity < self.breakRigidity, lower, atBreak * (rigidity / self.breakRigidity) ** -self.highIndex)
+
+    def integralFlux(self, rigidity):
+        """Flux (protons per (cm² s sr)) above rigidities in GV."""
+        rigidity = np.asarray(rigidity, dtype=float)
+        if self.highIndex is None:
+            return self.amplitude / (self.spectralIndex - 1.0) * rigidity ** (1.0 - self.spectralIndex)
+        upper = np.maximum(rigidity, self.breakRigidity)
+        atBreak = self.amplitude * self.breakRigidity**-self.spectralIndex
+        above = atBreak * self.breakRigidity / (self.highIndex - 1.0) * (upper / self.breakRigidity) ** (1.0 - self.highIndex)
+        start = np.minimum(rigidity, self.breakRigidity)
+        exponent = 1.0 - self.spectralIndex
+        if abs(exponent) < 1e-9:
+            return above + self.amplitude * np.log(self.breakRigidity / start)
+        return above + self.amplitude * (self.breakRigidity**exponent - start**exponent) / exponent
 
 
 def fluxPerRigidity(fluxPerEnergy, energy):
@@ -52,6 +82,7 @@ def fitSpectrum(flux201, flux334, integral500):
     differential334 = fluxPerRigidity(flux334, channel334Energy)
     if integral500 > 0:
         def integralExcess(spectralIndex):
+            """Logarithm of the predicted over the measured flux above 500 MeV."""
             amplitude = differential334 * rigidity334**spectralIndex
             return np.log(amplitude * rigidity500 ** (1.0 - spectralIndex) / (spectralIndex - 1.0)) - np.log(integral500)
         lowest, highest = spectralIndexRange
@@ -68,8 +99,37 @@ def fitSpectrum(flux201, flux334, integral500):
     return SolarProtonSpectrum(float(differential334 * rigidity334**spectralIndex), float(spectralIndex))
 
 
-def hourlySpectra(protonTable):
-    """Finds solar particle events in the hourly GOES fluxes and returns a dictionary from each event hour (Timestamp) to its spectrum.
+def fitSpectrumWithMonitor(flux334, integral500, monitorIncrease, modulation, steepestSoFar=0.0):
+    """Spectrum with a break at the rigidity of 500 MeV protons, from three measurements: the flux at 334 MeV, the flux above 500 MeV (units
+    of spaceWeather.goesProtons, background subtracted) and the relative increase of the Oulu neutron monitor, which responds
+    to protons of several GeV. The flux above 500 MeV and the monitor fix the upper part, and the 334 MeV point the lower one.
+    modulation is the modulation potential (MV) that sets the galactic count rate of the monitor. steepestSoFar is a lower bound for the
+    index of the upper part, used when the increase is only an upper limit."""
+    breakRigidity = float(rigidityOf(integralThreshold))
+
+    lowest, highest = spectralIndexRange
+
+    def spectrumWith(highIndex):
+        """The spectrum through both satellite points with the given index above the break."""
+        atBreak = integral500 * (highIndex - 1.0) / breakRigidity
+        lowIndex = np.log(fluxPerRigidity(flux334, channel334Energy) / atBreak) / np.log(breakRigidity / rigidityOf(channel334Energy))
+        lowIndex = float(np.clip(lowIndex, 0.0, highest))
+        return SolarProtonSpectrum(float(atBreak * breakRigidity**lowIndex), lowIndex, breakRigidity, float(highIndex))
+
+    def increaseExcess(highIndex):
+        """Predicted minus measured increase of the monitor (dimensionless)."""
+        return solarIncrease(spectrumWith(highIndex), modulation, ouluCutoffRigidity) - monitorIncrease
+    if increaseExcess(lowest) <= 0:
+        highIndex = lowest
+    elif increaseExcess(highest) >= 0:
+        highIndex = highest
+    else:
+        highIndex = brentq(increaseExcess, lowest, highest)
+    return spectrumWith(max(highIndex, steepestSoFar))
+
+
+def eventHours(protonTable):
+    """Background-subtracted fluxes of the hours that belong to a solar particle event (DataFrame like protonTable; empty when quiet).
 
     The background of a channel is its median over the table, and its scatter 1.4826 times the median absolute deviation (the
     standard deviation for normal noise). An hour belongs to an event when the 334 MeV channel exceeds its background by
@@ -77,10 +137,34 @@ def hourlySpectra(protonTable):
     background = protonTable.median()
     scatter = 1.4826 * (protonTable - background).abs().median()
     excess = protonTable - background
+    excess = excess[excess["flux334"] > detectionThreshold * scatter["flux334"]].copy()
+    excess["integral500"] = excess["integral500"].where(excess["integral500"] > detectionThreshold * scatter["integral500"], 0.0)
+    return excess
+
+
+def hourlySpectra(events, monitorCounts=None, surveyCountRate=None):
+    """Dictionary from each hour of an event (rows of eventHours) to its spectrum.
+
+    monitorCounts are the hourly counts of the Oulu monitor (Series, counts/s), including the day before the event, and surveyCountRate their
+    mean in the solar minimum of 1996-1997. The increase is taken over the mean of the 24 hours before the event. When it is below
+    smallestIncrease, that value is an upper limit, and the upper part is at least as steep as in the last hour with a measured increase,
+    because the spectra of solar events soften with time. Hours without an excess above 500 MeV, or without
+    monitorCounts, get the single power law through the satellite channels."""
     spectra = {}
-    for hour, hourExcess in excess[excess["flux334"] > detectionThreshold * scatter["flux334"]].iterrows():
-        integralIsSignificant = hourExcess["integral500"] > detectionThreshold * scatter["integral500"]
-        spectra[hour] = fitSpectrum(hourExcess["flux201"], hourExcess["flux334"], hourExcess["integral500"] if integralIsSignificant else 0.0)
+    if len(events) and monitorCounts is not None:
+        baseline = monitorCounts[(monitorCounts.index < events.index[0]) & (monitorCounts.index >= events.index[0] - pd.Timedelta(hours=24))].mean()
+        modulation = modulationFromCounts(baseline / surveyCountRate)
+    lastMeasuredIndex = 0.0
+    for hour, excess in events.iterrows():
+        if monitorCounts is not None and excess["integral500"] > 0 and hour in monitorCounts.index:
+            increase = monitorCounts[hour] / baseline - 1.0
+            isMeasured = increase > smallestIncrease
+            spectra[hour] = fitSpectrumWithMonitor(excess["flux334"], excess["integral500"], max(increase, smallestIncrease), modulation,
+                                                   0.0 if isMeasured else lastMeasuredIndex)
+            if isMeasured:
+                lastMeasuredIndex = spectra[hour].highIndex
+        else:
+            spectra[hour] = fitSpectrum(excess["flux201"], excess["flux334"], excess["integral500"])
     return spectra
 
 
@@ -100,7 +184,7 @@ def solarDoseRate(spectrum, cutoffRigidity, altitude):
       - D_k(h) is the MAIRE+ dose response of bin k at the altitude h, linear between its tabulated altitudes (µSv/h per proton/(cm² s)).
     cutoffRigidity is the vertical cutoff (GV) and altitude the pressure altitude (feet)."""
     binRigidities = np.maximum(rigidityOf(energyBinEdges), cutoffRigidity)
-    integralFlux = spectrum.amplitude / (spectrum.spectralIndex - 1.0) * binRigidities ** (1.0 - spectrum.spectralIndex)
+    integralFlux = spectrum.integralFlux(binRigidities)
     binFlux = integralFlux[:-1] - integralFlux[1:]
     altitudeKilometres = np.clip(altitude * kilometresPerFoot, responseAltitudes[0], responseAltitudes[-1])
     upperRow = int(np.clip(np.searchsorted(responseAltitudes, altitudeKilometres), 1, len(responseAltitudes) - 1))

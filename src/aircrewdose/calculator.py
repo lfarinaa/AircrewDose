@@ -8,8 +8,9 @@ import pandas as pd
 from .galacticDose import cockpitGeometry, defaultAircraftMass, freeAirGeometry, galacticDoseRates, speciesNames
 from .geomagnetism import quietCutoffRigidity, stormCutoffRigidity
 from .pilot import Pilot
-from .solarParticleDose import hourlySpectra, solarDoseRate
-from .spaceWeather import SolarActivity, SpaceWeatherError, goesProtons, kpIndices, solarActivity
+from .solarParticleDose import eventHours, hourlySpectra, solarDoseRate
+from .spaceWeather import (SolarActivity, SpaceWeatherError, archivedProtons, goesArchiveStart, goesProtons, kpIndices,
+                           meanWIndex, ouluCounts, ouluSurveyCountRate, solarActivity, solarCycleYears, solarMaximumYears, solarMinimumYears)
 
 # Relative standard uncertainty of a route dose: spread of 11 codes around their median, 11 % for the effective dose
 # (EURADOS Report 2012-03, section 4, key bottollier2012).
@@ -20,7 +21,8 @@ modelUncertainty = 0.11
 class FlightDose:
     """Result for one flight. galacticDose and solarDose are effective doses (µSv; solarDose is None when no satellite data cover the
     flight), ambientDose the galactic ambient dose equivalent H*(10) (µSv), and profile a table with one row per time step. The table
-    holds the time, position, altitude (feet), cutoff rigidity (GV), Kp and dose rates (µSv/h)."""
+    holds the time, position, altitude (feet), cutoff rigidity (GV), Kp and dose rates (µSv/h). solarCycleDoses holds the galactic dose (µSv) of the same path at
+    the mean activity of solar minima, of two whole cycles and of solar maxima, in a quiet geomagnetic field."""
     galacticDose: float
     solarDose: float | None
     ambientDose: float
@@ -29,6 +31,7 @@ class FlightDose:
     profile: pd.DataFrame
     pathDescription: str
     pilot: Pilot
+    solarCycleDoses: dict
     notes: list = field(default_factory=list)
 
     @property
@@ -42,9 +45,12 @@ class FlightDose:
         return modelUncertainty * self.galacticDose
 
     @property
-    def sexSpecificDose(self):
-        """Effective dose times the pilot's sex factor (µSv), or None when the sex is not given."""
-        return None if self.pilot.sexFactor is None else self.effectiveDose * self.pilot.sexFactor
+    def personalDose(self):
+        """Estimate for the pilot's sex and, when given, height and weight (µSv): effective dose times the sex and size factors. None when
+        the sex is not given."""
+        if self.pilot.sexFactor is None:
+            return None
+        return self.effectiveDose * self.pilot.sexFactor * (self.pilot.sizeFactor[0] if self.pilot.sizeFactor else 1.0)
 
 
 def integrateOverFlight(doseRate, elapsedTime):
@@ -72,13 +78,18 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
             notes.append(str(problem))
         if np.isnan(kpValues).any():
             notes.append("The geomagnetic index Kp is unknown for part of the flight; a quiet field is assumed there.")
+    if pilot.isOutsideSimulatedSizes:
+        notes.append("The height and weight are outside the simulated bodies; the size correction is an extrapolation.")
     decimalYear = middleTime.year + (middleTime.timetuple().tm_yday - 1) / 365.25
-    cutoffRigidity = stormCutoffRigidity(quietCutoffRigidity(path.latitude, path.longitude, decimalYear), np.nan_to_num(kpValues, nan=0.0))
+    quietCutoff = quietCutoffRigidity(path.latitude, path.longitude, decimalYear)
+    cutoffRigidity = stormCutoffRigidity(quietCutoff, np.nan_to_num(kpValues, nan=0.0))
     geometry = freeAirGeometry if aircraftMass is None else cockpitGeometry(aircraftMass)
     doseRates = galacticDoseRates(activity.wIndex, cutoffRigidity, path.altitude, geometry)
     solarRates, solarNote = solarParticleRates(path, sampleTimes, cutoffRigidity) if useLiveProtons else (None, None)
     if solarNote:
         notes.append(solarNote)
+    if solarRates is not None and solarRates.max() > 0:
+        notes.append("The solar particle dose is only known to a factor of about 2, more than the uncertainty given for the galactic part.")
     profile = pd.DataFrame({"time": sampleTimes, "elapsedTime": path.elapsedTime, "latitude": path.latitude, "longitude": path.longitude,
                             "altitude": path.altitude, "cutoffRigidity": cutoffRigidity, "kpIndex": kpValues,
                             "galacticDoseRate": doseRates["effectiveDose"], "solarDoseRate": np.nan if solarRates is None else solarRates})
@@ -86,29 +97,65 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
                       solarDose=None if solarRates is None else integrateOverFlight(solarRates, path.elapsedTime),
                       ambientDose=integrateOverFlight(doseRates["ambientDose"], path.elapsedTime),
                       speciesDoses={name: integrateOverFlight(doseRates[name], path.elapsedTime) for name in speciesNames},
-                      solarActivity=activity, profile=profile, pathDescription=path.description, pilot=pilot, notes=notes)
+                      solarActivity=activity, profile=profile, pathDescription=path.description, pilot=pilot,
+                      solarCycleDoses=cycleDoses(path, quietCutoff, geometry), notes=notes)
+
+
+coarseStep = 4  # every fourth point of the path (8 minutes) is enough for the comparison doses, tests/test_models.py
+
+
+def quietFieldDoses(path, quietCutoff, geometry, wIndices):
+    """Galactic doses (µSv) of a path in a quiet geomagnetic field at several values of the W-index (MV); quietCutoff is in GV. Computed at
+    every coarseStep-th point of the path, to save time."""
+    points = np.unique(np.append(np.arange(0, len(path.elapsedTime), coarseStep), len(path.elapsedTime) - 1))
+    count = len(wIndices)
+    rates = galacticDoseRates(np.repeat(wIndices, len(points)), np.tile(quietCutoff[points], count), np.tile(path.altitude[points], count), geometry)
+    return [integrateOverFlight(rate, path.elapsedTime[points]) for rate in rates["effectiveDose"].to_numpy().reshape(count, len(points))]
+
+
+def cycleDoses(path, quietCutoff, geometry):
+    """Galactic doses (µSv) of a path at the mean solar activity of minima, whole cycles and maxima (quietCutoff in GV)."""
+    wIndices = [meanWIndex(years) for years in (solarMinimumYears, solarCycleYears, solarMaximumYears)]
+    return dict(zip(("solarMinimum", "average", "solarMaximum"), quietFieldDoses(path, quietCutoff, geometry, wIndices)))
+
+
+backgroundDays = 10  # days before a past flight whose median proton flux is the background; longer than most events
 
 
 def solarParticleRates(path, sampleTimes, cutoffRigidity):
-    """Solar particle dose rates (µSv/h) along a path, and a note (or None). The rates are None when the satellite files, which hold the
-    last 7 days, do not cover the whole flight."""
+    """Solar particle dose rates (µSv/h) along a path, and a note (or None). The protons come from the live GOES files (last 7 days) or
+    from the GOES-19 archive. The rates are None when neither covers the whole flight."""
     now = datetime.now(timezone.utc)
     if sampleTimes[0] > now:
         return None, "Solar particle events cannot be predicted; the solar particle dose of this future flight is not included."
-    if sampleTimes[0] < now - timedelta(days=7):
-        return None, "The live satellite files hold 7 days only; the solar particle dose of this older flight was not assessed."
+    if sampleTimes[0] < goesArchiveStart:
+        return None, f"The solar particle dose was not assessed: the proton archive in use starts on {goesArchiveStart:%Y-%m-%d}."
+    isLive = sampleTimes[0] >= now - timedelta(days=7)
     try:
-        protonTable = goesProtons()
+        protonTable = goesProtons() if isLive else archivedProtons(sampleTimes[0] - timedelta(days=backgroundDays), sampleTimes[-1])
     except SpaceWeatherError as problem:
         return None, f"The solar particle dose was not assessed. {problem}"
-    spectra = hourlySpectra(protonTable)
+    protonTable = protonTable.dropna()
     lastHour = protonTable.index[-1]
+    if not isLive:
+        flightHours = pd.date_range(pd.Timestamp(sampleTimes[0]).floor("1h"), pd.Timestamp(sampleTimes[-1]).floor("1h"), freq="1h")
+        if not flightHours.isin(protonTable.index).all():
+            return None, "The solar particle dose was not assessed: the proton archive has a gap during the flight."
+    events = eventHours(protonTable)
+    note = None
+    if len(events) and not events.index.intersection(pd.date_range(pd.Timestamp(sampleTimes[0]).floor("1h"), sampleTimes[-1], freq="1h")).empty:
+        try:
+            monitorCounts = ouluCounts((events.index[0] - pd.Timedelta(hours=25)).to_pydatetime(), min(events.index[-1] + pd.Timedelta(hours=1), pd.Timestamp(now)).to_pydatetime())
+            spectra = hourlySpectra(events, monitorCounts, ouluSurveyCountRate())
+        except SpaceWeatherError as problem:
+            return None, f"A solar particle event is in progress, but its dose was not assessed. {problem}"
+    else:
+        spectra = {}
     rates = np.zeros(len(sampleTimes))
     for step, sampleTime in enumerate(sampleTimes):
         hour = min(pd.Timestamp(sampleTime).floor("1h"), lastHour)
         if hour in spectra:
             rates[step] = solarDoseRate(spectra[hour], cutoffRigidity[step], path.altitude[step])
-    note = None
     if pd.Timestamp(sampleTimes[-1]) > lastHour + pd.Timedelta(hours=1):
         note = f"The flight continues after the last satellite measurement ({lastHour:%Y-%m-%d %H:%M} UTC), which is held until landing."
     return rates, note

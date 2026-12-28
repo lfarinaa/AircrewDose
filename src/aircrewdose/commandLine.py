@@ -25,6 +25,8 @@ def buildParser():
     flight.add_argument("--level", type=float, help="cruise flight level (hundreds of feet), for an assumed path")
     flight.add_argument("--mass", type=float, default=defaultAircraftMass, help="aircraft mass (tonnes)")
     flight.add_argument("--sex", choices=["female", "male"])
+    flight.add_argument("--height", type=float, help="height (cm)")
+    flight.add_argument("--weight", type=float, help="weight (kg)")
     flight.add_argument("--pregnant", action="store_true")
     flight.add_argument("--json", action="store_true", help="print the result as JSON")
     logbook = commands.add_parser("logbook", help="total dose of the flights in a CSV file")
@@ -69,7 +71,7 @@ def main():
             path = assumedFlightPath(arguments.departure, arguments.arrival, arguments.time, arguments.duration, arguments.level)
         else:
             parser.error("give either --path, or both airports and --time")
-        dose = computeFlightDose(path, Pilot(arguments.sex, arguments.pregnant), arguments.mass)
+        dose = computeFlightDose(path, Pilot(arguments.sex, arguments.pregnant, arguments.height, arguments.weight), arguments.mass)
     except (ValueError, RuntimeError) as problem:
         parser.exit(1, f"Error: {problem}\n")
     print(json.dumps(resultDictionary(dose), indent=1) if arguments.json else resultText(dose))

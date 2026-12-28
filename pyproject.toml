@@ -7,7 +7,7 @@ name = "aircrewdose"
 version = "0.1.0"
 description = "Cosmic radiation dose of a flight, with live space weather"
 requires-python = ">=3.10"
-dependencies = ["numpy", "pandas", "requests", "scipy"]
+dependencies = ["h5py", "numpy", "pandas", "requests", "scipy"]
 
 [project.scripts]
 aircrewdose = "aircrewdose.commandLine:main"

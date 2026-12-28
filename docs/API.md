@@ -35,7 +35,8 @@ The dose of a flight: path, space weather and dose models put together.
 
 Result for one flight. galacticDose and solarDose are effective doses (µSv; solarDose is None when no satellite data cover the
 flight), ambientDose the galactic ambient dose equivalent H*(10) (µSv), and profile a table with one row per time step. The table
-holds the time, position, altitude (feet), cutoff rigidity (GV), Kp and dose rates (µSv/h).
+holds the time, position, altitude (feet), cutoff rigidity (GV), Kp and dose rates (µSv/h). solarCycleDoses holds the galactic dose (µSv) of the same path at
+the mean activity of solar minima, of two whole cycles and of solar maxima, in a quiet geomagnetic field.
 
 #### `FlightDose.effectiveDose(self)`
 
@@ -45,9 +46,10 @@ Effective dose of the flight (µSv): galactic plus solar particles.
 
 Standard uncertainty of the galactic dose (µSv) from the differences between models.
 
-#### `FlightDose.sexSpecificDose(self)`
+#### `FlightDose.personalDose(self)`
 
-Effective dose times the pilot's sex factor (µSv), or None when the sex is not given.
+Estimate for the pilot's sex and, when given, height and weight (µSv): effective dose times the sex and size factors. None when
+the sex is not given.
 
 ### `integrateOverFlight(doseRate, elapsedTime)`
 
@@ -61,10 +63,19 @@ path is a FlightPath and aircraftMass the mass of the aircraft (tonnes; None for
 and kpIndex (0 to 9) replace the space weather data, and useLiveProtons switches the solar particle calculation. A source that
 cannot be read leaves a note in the result instead of a silent assumption; without solar activity there is no result.
 
+### `quietFieldDoses(path, quietCutoff, geometry, wIndices)`
+
+Galactic doses (µSv) of a path in a quiet geomagnetic field at several values of the W-index (MV); quietCutoff is in GV. Computed at
+every coarseStep-th point of the path, to save time.
+
+### `cycleDoses(path, quietCutoff, geometry)`
+
+Galactic doses (µSv) of a path at the mean solar activity of minima, whole cycles and maxima (quietCutoff in GV).
+
 ### `solarParticleRates(path, sampleTimes, cutoffRigidity)`
 
-Solar particle dose rates (µSv/h) along a path, and a note (or None). The rates are None when the satellite files, which hold the
-last 7 days, do not cover the whole flight.
+Solar particle dose rates (µSv/h) along a path, and a note (or None). The protons come from the live GOES files (last 7 days) or
+from the GOES-19 archive. The rates are None when neither covers the whole flight.
 
 ## `src/aircrewdose/commandLine.py`
 
@@ -193,6 +204,39 @@ Sources: Adams, Letaw and Smart (1983), NRL Memorandum Report 5099, eq. 2; the a
 DOT/FAA/AM-19/04, eqs. 8 and 9. The report prints the storm value without its leading factor R, which would raise the cutoff
 near the poles during a storm; the form of the original source is used here.
 
+## `src/aircrewdose/neutronMonitor.py`
+
+Response of a sea-level neutron monitor to galactic and solar protons, which measures the energetic end of a solar particle spectrum.
+
+The count rate of a standard monitor is N = Σ_i ∫ J_i(R) Y_i(R) dR above the cutoff rigidity, where
+  - J_i is the flux of particle species i at the top of the atmosphere, per (m² s sr GV),
+  - Y_i is the yield function, the counts per unit flux (m² sr), from table 1 of Mishev et al. 2013 with its correction (key mishev2016),
+  - R is the rigidity (GV).
+
+### `logInterpolate(x, xValues, yValues)`
+
+Interpolates linearly in the logarithms of x and y; zero below the first value.
+
+### `galacticFlux(kineticEnergy, modulation, restEnergy, chargePerNucleon)`
+
+Galactic flux per (m² s sr GeV per nucleon), force-field approximation: J(T) = J_LIS(T + Φ) T (T + 2 m) / ((T + Φ)(T + Φ + 2 m)), where
+- T is the kinetic energy per nucleon (GeV) and m the rest energy per nucleon (GeV),
+- Φ is the modulation potential (converted from MV) times the charge per nucleon (GeV),
+- J_LIS = 1.9e4 P^-2.78 / (1 + 0.4866 P^-2.51) is the interstellar proton flux (Usoskin et al. 2005,
+  https://doi.org/10.1029/2005JA011250), with P = sqrt(E (E + 2 m)) in GV at the energy E.
+
+### `galacticCountRate(modulation, cutoffRigidity=0.0)`
+
+Count rate of the monitor from galactic cosmic rays (arbitrary but fixed normalisation) above a cutoff rigidity (GV).
+
+### `modulationFromCounts(countRatio)`
+
+Modulation potential (MV) at which the model gives a polar count rate countRatio times that of the 1996-1997 solar minimum.
+
+### `solarIncrease(spectrum, modulation, cutoffRigidity=0.0)`
+
+Relative increase of the count rate caused by solar protons with the given spectrum (solarParticleDose.SolarProtonSpectrum).
+
 ## `src/aircrewdose/paths.py`
 
 Folders of the third-party codes and data (filled by tools/fetchData.sh) and of the cached downloads.
@@ -201,19 +245,44 @@ Folders of the third-party codes and data (filled by tools/fetchData.sh) and of 
 
 The person: what changes the dose from one crew member to another.
 
+### `sizeExponents()`
+
+Size exponents and their statistical uncertainties for weight added as frame, fat or muscle (bodySize/fitBodySize.py).
+
 ### class `Pilot()`
 
-A crew member. sex is 'female', 'male' or None; it only gives a second, sex-specific estimate. pregnant selects the dose limit
-of the unborn child in the report. Height and weight are not inputs, because no published result gives their effect in the
-cosmic-ray field of a flight (docs/MANUAL.md, section 'The person').
+A crew member. sex is 'female', 'male' or None, height is in cm and weight in kg (both or neither, and with the sex). They only
+give a second, personal estimate: the effective dose is defined for the reference bodies. pregnant selects the dose limit of the
+unborn child in the report.
 
 #### `Pilot.__post_init__(self)`
 
-*No docstring yet.*
+Refuses incomplete or impossible descriptions of a person.
 
 #### `Pilot.sexFactor(self)`
 
 Ratio of the sex-specific dose to the effective dose (dimensionless), or None when the sex is not given.
+
+#### `Pilot.relativeSize(self)`
+
+Mass over height relative to the reference body of the same sex (dimensionless), or None without height and weight.
+
+#### `Pilot.sizeFactor(self)`
+
+Ratio of the dose of this body to that of the reference body of the same sex, and its uncertainty: f = r^q, where
+  - r is the relative size,
+  - q is the size exponent. Above the reference size it is the middle between the exponents for fat and frame, because height and
+    weight do not tell them apart, and half their difference is part of the uncertainty. Below it is the frame exponent.
+Returns None without height and weight.
+
+#### `Pilot.isOutsideSimulatedSizes(self)`
+
+Whether the size factor extrapolates beyond the simulated bodies.
+
+#### `Pilot.weightChangeEffect(self, tissue, addedWeight)`
+
+Relative change of the dose, and its statistical uncertainty, when addedWeight (kg) of 'fat' or 'muscle' is added under the
+skin at the same height: ((m + Δm) / m)^q - 1, with the exponent q of that tissue and the weight m.
 
 ## `src/aircrewdose/plotStyle.py`
 
@@ -222,6 +291,11 @@ Colours and line styles of every figure of the project (listed in docs/MANUAL.md
 ## `src/aircrewdose/report.py`
 
 Text and dictionary forms of a result.
+
+### `sizeDictionary(dose)`
+
+Effect of the pilot's size: size factor with uncertainty, and the dose change (µSv, with uncertainty) for weightChange more fat or
+muscle. None without height and weight.
 
 ### `resultDictionary(dose)`
 
@@ -242,11 +316,20 @@ Rigidity (GV) of a proton of the given kinetic energy (MeV): sqrt(E² + 2 E m), 
 
 ### class `SolarProtonSpectrum()`
 
-Isotropic proton spectrum J(R) = A R^(-γ), where
-- J is the differential flux in rigidity, protons per (cm² s sr GV),
-- R is the rigidity (GV),
-- amplitude A is the flux at 1 GV, in the units of J,
-- spectralIndex γ is the steepness of the spectrum (dimensionless).
+Isotropic proton spectrum, a power law in rigidity that steepens at a break: J(R) = A R^(-γ) below R_b, and
+J(R) = A R_b^(-γ) (R / R_b)^(-γ₂) above, where
+  - J is the differential flux in rigidity, protons per (cm² s sr GV), and R the rigidity (GV),
+  - amplitude A is the flux that the lower part has at 1 GV, in the units of J,
+  - spectralIndex γ and highIndex γ₂ are the steepness below and above the break (dimensionless),
+  - breakRigidity R_b is the break (GV). Without a highIndex the spectrum is a single power law.
+
+#### `SolarProtonSpectrum.flux(self, rigidity)`
+
+Differential flux (protons per (cm² s sr GV)) at rigidities in GV.
+
+#### `SolarProtonSpectrum.integralFlux(self, rigidity)`
+
+Flux (protons per (cm² s sr)) above rigidities in GV.
 
 ### `fluxPerRigidity(fluxPerEnergy, energy)`
 
@@ -259,13 +342,31 @@ Spectrum through the background-subtracted GOES fluxes (units as in spaceWeather
 It passes through the 334 MeV point and the flux above 500 MeV, because protons below about 400 MeV hardly reach flight
 altitudes; when there is no excess above 500 MeV, it passes through the 201 and 334 MeV points instead.
 
-### `hourlySpectra(protonTable)`
+### `fitSpectrumWithMonitor(flux334, integral500, monitorIncrease, modulation, steepestSoFar=0.0)`
 
-Finds solar particle events in the hourly GOES fluxes and returns a dictionary from each event hour (Timestamp) to its spectrum.
+Spectrum with a break at the rigidity of 500 MeV protons, from three measurements: the flux at 334 MeV, the flux above 500 MeV (units
+of spaceWeather.goesProtons, background subtracted) and the relative increase of the Oulu neutron monitor, which responds
+to protons of several GeV. The flux above 500 MeV and the monitor fix the upper part, and the 334 MeV point the lower one.
+modulation is the modulation potential (MV) that sets the galactic count rate of the monitor. steepestSoFar is a lower bound for the
+index of the upper part, used when the increase is only an upper limit.
+
+### `eventHours(protonTable)`
+
+Background-subtracted fluxes of the hours that belong to a solar particle event (DataFrame like protonTable; empty when quiet).
 
 The background of a channel is its median over the table, and its scatter 1.4826 times the median absolute deviation (the
 standard deviation for normal noise). An hour belongs to an event when the 334 MeV channel exceeds its background by
 detectionThreshold standard deviations. Fluxes above 500 MeV below the same threshold are taken as zero.
+
+### `hourlySpectra(events, monitorCounts=None, surveyCountRate=None)`
+
+Dictionary from each hour of an event (rows of eventHours) to its spectrum.
+
+monitorCounts are the hourly counts of the Oulu monitor (Series, counts/s), including the day before the event, and surveyCountRate their
+mean in the solar minimum of 1996-1997. The increase is taken over the mean of the 24 hours before the event. When it is below
+smallestIncrease, that value is an upper limit, and the upper part is at least as steep as in the last hour with a measured increase,
+because the spectra of solar events soften with time. Hours without an excess above 500 MeV, or without
+monitorCounts, get the single power law through the satellite channels.
 
 ### `protonDoseResponse()`
 
@@ -288,6 +389,10 @@ Potsdam, and solar protons from the GOES satellites.
 
 A space weather source could not be read or has no data for the requested time.
 
+### class `MissingDayError(SpaceWeatherError)`
+
+The GOES archive has no file for a day.
+
 ### `download(address, parameters=None)`
 
 Downloads one address and returns its text; raises SpaceWeatherError when it cannot be read.
@@ -296,6 +401,10 @@ Downloads one address and returns its text; raises SpaceWeatherError when it can
 
 Count rates of the Oulu neutron monitor (pandas Series, counts/s, indexed by the start of each interval in Coordinated
 Universal Time) between two datetimes, averaged over resolution minutes. Periods that ended over 60 days ago are cached.
+
+### `ouluSurveyCountRate()`
+
+Mean count rate (counts/s) of the Oulu monitor in the solar minimum of 1996-1997, when the modulation potential was 400 MV.
 
 ### `monitorResponseCurve()`
 
@@ -308,6 +417,9 @@ PARMA's solar activity index (MV) at which the model predicts the measured count
 ### `dailyWIndexTable()`
 
 PARMA's own daily W-index (pandas Series, MV, indexed by date); days without data are left out.
+
+The table marks the days with a ground-level event, when solar particles add to the count rate of the monitors and make the index too
+low. On those days the index is at least the linear interpolation between the nearest unmarked days.
 
 ### class `SolarActivity()`
 
@@ -331,6 +443,24 @@ Coordinated Universal Time) with the columns
   - flux201: differential flux of 160 to 242 MeV protons (channel P9), protons per (cm² s sr MeV),
   - flux334: differential flux of 276 to 404 MeV protons (channel P10), same units,
   - integral500: flux of protons above 500 MeV, protons per (cm² s sr).
+
+### `archivedProtonDay(day)`
+
+GOES-19 proton fluxes of one past day as hourly means, with the columns of goesProtons. The mean of the two telescopes, which look
+east and west, is taken. The archive appears after one day; the numbers are cached.
+
+### `archiveListing(folder)`
+
+List of the files in one monthly folder of the GOES archive (text of the page).
+
+### `archivedProtons(start, end)`
+
+Hourly GOES-19 proton fluxes from the day of start to the day of end (columns as in goesProtons). Days without a file in the
+archive are left out; an archive that cannot be read raises SpaceWeatherError.
+
+### `meanWIndex(years)`
+
+Mean of PARMA's daily W-index (MV) over the days of the given years.
 
 ## `src/aircrewdose/webPage.py`
 
@@ -363,6 +493,169 @@ Keeps the terminal quiet.
 ### `serve(port)`
 
 Serves the calculator until interrupted.
+
+## `bodySize/bodyAnalysis.py`
+
+Effective-dose-like quantities from the organ scores of bodyDose.cc.
+
+The weighted dose of one body is E = Σ_T w_T H_T, where
+  - w_T is the tissue weighting factor of ICRP Publication 103 (2007), table 3 (dimensionless),
+  - H_T is the equivalent dose of tissue T (µSv, or pSv per particle fluence in cm²): the radiation-weighted energy deposited in it over its mass.
+The effective dose of ICRP is the mean of E over the female and male reference bodies. Red bone marrow is taken as the spongiosa of the bones,
+weighted with their marrow mass, and the bone surface as all the spongiosa, which simplifies the ICRP method.
+
+### `organMasses(bodyFile)`
+
+Mass (kg) of every organ number in a body written by buildBody.py.
+
+### `marrowFractions(sex)`
+
+Red marrow mass fraction of every organ number (zero outside the spongiosa), from the ICRP 110 spongiosa table.
+
+### `weightedDose(scoreFiles, bodyFile, sex)`
+
+Weighted dose of a body for each species (DataFrame: one row per batch of every score file, one column per species), in pSv per unit
+of the flux in the spectrum file. The scatter of the rows gives the statistical uncertainty.
+
+### `tissueDoses(scoreFiles, bodyFile, sex)`
+
+Equivalent dose of every tissue, summed over the species (DataFrame: one row per batch, one column per tissue), in pSv per unit of the
+flux in the spectrum file.
+
+## `bodySize/buildBody.py`
+
+Builds a voxel body of a chosen height and weight from an ICRP Publication 110 reference body (key icrp110), for bodyDose.cc.
+
+The reference body is stretched along its axis to the height. The weight is then reached in one of two ways, which bracket real bodies:
+  - girth: all tissues are scaled across the axis, so organs, muscle and fat grow or shrink together;
+  - fat: adipose tissue is added under the skin below the head, one voxel at a time (only for bodies heavier than the stretched one).
+
+### `readSlice(sliceFile, shape)`
+
+Organ numbers [y][x] of one slice file: a header with the voxel counts along x, y and z, then the voxels, x changing fastest.
+
+### `readReference(sex)`
+
+Organ numbers [z][y][x] of a reference body, and its organ table: a dictionary from organ number to (medium, density in g/cm³).
+
+### `bodyMass(organs, table, voxel)`
+
+Mass (kg) of a voxel body; voxel holds the voxel sizes (mm).
+
+### `buildBody(sex, height, weight, method)`
+
+Returns the organ numbers [z][y][x], the voxel sizes (mm) and the mass (kg) of a body of the given height (cm) and weight (kg).
+
+### `addLayer(organs, tissue, layerNumber)`
+
+Adds one voxel of tissue (organ number) under the skin of the trunk, arms and legs, in the plane across the body axis. Square and
+diamond neighbourhoods alternate with layerNumber, which keeps the layers round.
+
+### `buildLayeredBody(sex, tissue, thickness)`
+
+Reference body with an extra layer of the given tissue (organ number) and thickness (mm) below the head. Returns the organ numbers,
+the voxel sizes (mm) and the mass (kg).
+
+### `writeBody(outputFile, sex, organs, voxel)`
+
+Writes the body for bodyDose.cc: a text header (voxel counts and sizes, then organ number, density and the mass fractions of 13
+elements for every organ present) and, in a second file ending in .raw, one byte per voxel.
+
+## `bodySize/checkReference.py`
+
+Compares the reference bodies with the ICRP 116 effective dose coefficients (isotropic): single energies, and the cockpit spectrum.
+
+### `sexAverage(name, eventCount, seeds)`
+
+Weighted dose per batch, averaged over the two reference bodies, by species.
+
+## `bodySize/fitBodySize.py`
+
+Fits how the dose changes with body size and writes data/bodySizeFactors.csv, which the calculator reads.
+
+The ratio of the weighted dose of a body to that of the reference body of the same sex is modelled as f = (s / s_ref)^q, where
+  - s is the mass over the height of the body (kg/cm), which measures its thickness,
+  - s_ref is the same quantity for the ICRP reference body,
+  - q is the size exponent (dimensionless, negative when a larger body is better shielded), fitted for each way of adding weight:
+    all tissues together (frame), fat under the skin (fat) and muscle under the skin (muscle).
+Both sexes share q, and each has its own free normalisation. Doses come from studyBodies.py, mid-latitude spectrum at 35 000 ft.
+
+### `fitExponent(table, kind)`
+
+Weighted least-squares size exponent of one kind of body: value, statistical uncertainty, chi-square and degrees of freedom.
+
+## `bodySize/runSimulations.py`
+
+Runs bodyDose for a list of bodies, spectra and seeds, several at a time, and skips the runs whose output exists.
+
+### `runOne(job)`
+
+Runs one job (body name, spectrum name, events, seed) and returns its score file.
+
+### `runAll(jobs)`
+
+Runs all the jobs, processCount at a time.
+
+## `bodySize/studyBodies.py`
+
+The bodies of the study: builds them, simulates them in the cockpit spectra, and writes bodyDoses and tissueDoses tables.
+Usage: python studyBodies.py layers|sizes|equator|extra
+
+Every ratio is taken to the reference body of the same sex. A body whose weight changes with its height at the same girth is 'girth'
+scaled with the reference mass per length.
+
+### `buildAll()`
+
+Writes the missing body files and returns a table with the sex, height, mass and method of every body.
+
+### `summarise(bodies, spectrum)`
+
+Weighted dose rates (µSv/h) of every body in one spectrum, their ratios to the reference body with statistical uncertainties, and the
+ratios for neutrons alone; and the ratios of the tissue doses.
+
+## `studies/checkStormAgainstMonitors.py`
+
+Checks the solar particle model against the neutron monitors in the ground-level enhancement of 11 November 2025.
+
+The spectrum of every hour comes from the GOES-19 protons and the Oulu monitor. It then predicts the increase of the other monitors near sea
+level, integrated over the event (% h), which is compared with the measured one (Mishev et al. 2026, table 1, key mishev2026). Oulu is
+the only station that enters the spectrum.
+
+## `studies/figures.py`
+
+Draws the figures of the solar and body size studies from their saved tables. Usage: python figures.py [solarCycle] [storms] [bodySize]
+
+### `drawSolarCycle()`
+
+Galactic dose of the shown route for every day since 1996, with the averages of the solar cycle.
+
+### `drawStorms()`
+
+Galactic and solar dose of the shown route by take-off time through the two storms.
+
+### `drawBodySize()`
+
+Dose of the simulated bodies relative to the reference body, against their relative size, with the fitted power laws.
+
+## `studies/solarVariability.py`
+
+Dose of the same flights at solar minimum, solar maximum and during the storms of November 2025 and January 2026.
+
+The path of a route is the assumed one and stays the same, so that only the space weather changes. The galactic part follows the W-index of
+PARMA (MV, higher at high solar activity) and the solar part the GOES-19 protons. Writes solarCycle.csv and stormFlights.csv next to
+this file; the figures read those tables.
+
+### `activityLevels()`
+
+W-index (MV) of the reference (mean of the years 1997 to 2019, two whole solar cycles), of the solar minima and maxima, and of 2026.
+
+### `solarCycleDoses()`
+
+Galactic dose (µSv) of every route at the activity levels, in a quiet geomagnetic field.
+
+### `stormDoses()`
+
+Doses (µSv) of the routes for take-offs every three hours through both storms, with the recorded activity, Kp and protons.
 
 ## `tools/checkCommitTrailers.py`
 

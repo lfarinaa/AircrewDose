@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from aircrewdose import Pilot, assumedFlightPath, computeFlightDose, readFlightPath
-from aircrewdose import geomagnetism, solarParticleDose, spaceWeather
+from aircrewdose import geomagnetism, neutronMonitor, solarParticleDose, spaceWeather
 from aircrewdose.airports import findAirport
 from aircrewdose.flightPath import greatCircleDistance, interpolateGreatCircle
 from aircrewdose.galacticDose import cockpitGeometry, galacticDoseRates
@@ -122,9 +122,9 @@ def testEventDetection():
     hours = pd.date_range("2026-12-20", periods=168, freq="1h", tz="UTC")
     table = pd.DataFrame({"flux201": generator.normal(4e-4, 4e-5, 168), "flux334": generator.normal(1e-4, 1e-5, 168),
                           "integral500": generator.normal(0.2, 0.005, 168)}, index=hours)
-    assert len(solarParticleDose.hourlySpectra(table)) == 0
+    assert len(solarParticleDose.eventHours(table)) == 0
     table.iloc[100:104] += [0.1, 0.02, 0.5]
-    assert list(solarParticleDose.hourlySpectra(table)) == list(hours[100:104])
+    assert list(solarParticleDose.hourlySpectra(solarParticleDose.eventHours(table))) == list(hours[100:104])
 
 
 def testFlightDoseAndPilot():
@@ -132,7 +132,43 @@ def testFlightDoseAndPilot():
     path = assumedFlightPath("MAD", "JFK", departureTime)
     dose = computeFlightDose(path, Pilot("female"), wIndex=80.0, kpIndex=1.0, useLiveProtons=False)
     assert sum(dose.speciesDoses.values()) == pytest.approx(dose.galacticDose)
-    assert 10 < dose.effectiveDose < 60 and dose.sexSpecificDose == pytest.approx(dose.effectiveDose * 5.72 / 5.46)
+    assert 10 < dose.effectiveDose < 60 and dose.personalDose == pytest.approx(dose.effectiveDose * 5.72 / 5.46)
     assert dose.solarDose is None
     with pytest.raises(ValueError):
         Pilot("unknown")
+
+
+def testCoarseDosesMatchTheFullPath():
+    """The comparison doses at solar minimum, average and maximum agree with the full calculation within 1 %."""
+    path = assumedFlightPath("MAD", "JFK", departureTime)
+    result = computeFlightDose(path, wIndex=spaceWeather.meanWIndex(spaceWeather.solarCycleYears), kpIndex=0.0, useLiveProtons=False)
+    assert result.solarCycleDoses["average"] == pytest.approx(result.galacticDose, rel=0.01)
+    assert result.solarCycleDoses["solarMinimum"] > result.solarCycleDoses["average"] > result.solarCycleDoses["solarMaximum"]
+
+
+def testMonitorConstrainsTheSolarSpectrum():
+    """A spectrum fitted to the satellite fluxes and a monitor increase gives both back, and a softer event gives a smaller increase."""
+    measured = dict(flux334=0.0026, integral500=1.06, modulation=900.0)
+    for increase in (0.05, 0.3):
+        spectrum = solarParticleDose.fitSpectrumWithMonitor(monitorIncrease=increase, **measured)
+        assert neutronMonitor.solarIncrease(spectrum, 900.0, solarParticleDose.ouluCutoffRigidity) == pytest.approx(increase, rel=1e-3)
+        assert spectrum.integralFlux(spectrum.breakRigidity) == pytest.approx(1.06, rel=1e-6)
+    assert neutronMonitor.galacticCountRate(400.0) > neutronMonitor.galacticCountRate(900.0) > neutronMonitor.galacticCountRate(900.0, 5.0)
+
+
+def testPilotSize():
+    """The reference body has no size correction, a heavier one a smaller dose, and incomplete or impossible sizes are refused."""
+    assert Pilot("male", height=176, weight=73).sizeFactor[0] == pytest.approx(1.0)
+    heavier = Pilot("male", height=176, weight=100)
+    assert 0.9 < heavier.sizeFactor[0] < 1.0 and -0.02 < heavier.weightChangeEffect("fat", 5.0)[0] < 0
+    for arguments in ({"height": 180.0}, {"height": 1.8, "weight": 80.0}):
+        with pytest.raises(ValueError):
+            Pilot("male", **arguments)
+    with pytest.raises(ValueError, match="sex"):
+        Pilot(height=180.0, weight=80.0)
+
+
+def testGroundLevelEventDoesNotLowerTheActivity():
+    """On 11 November 2025 solar particles raised the monitor counts; the activity index must not dip below its neighbours that day."""
+    table = spaceWeather.dailyWIndexTable()
+    assert table["2025-11-11"] >= min(table["2025-11-10"], table["2025-11-14"])

@@ -60,6 +60,7 @@ def weightedDose(scoreFiles, bodyFile, sex):
     organWeights = np.zeros(256)  # weight per unit of energy deposited in an organ: w_T / (mass of the tissue)
 
     def addTissue(weight, organs):
+        """Adds a tissue with its weighting factor, shared by the mass of its organs."""
         organs = [organ for organ in organs if masses[organ] > 0]
         organWeights[organs] += weight / masses[organs].sum()
 

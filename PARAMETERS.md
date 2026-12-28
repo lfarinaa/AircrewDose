@@ -15,3 +15,13 @@
 | Cruise levels | 300 to 370 | `flightPath.py` | Placeholder |
 | Model uncertainty | 11 % | `calculator.py` | EURADOS Report 2012-03, section 4 |
 | Dose limits | 20, 6 and 1 mSv | `report.py` | Directive 2013/59/Euratom |
+| Yield function of the neutron monitor | table 1 | `neutronMonitor.py` | Mishev, Usoskin and Kovaltsov 2013, with correction |
+| Galactic flux at the top of the atmosphere | force field, 1.9e4 P^-2.78 / (1 + 0.4866 P^-2.51) | `neutronMonitor.py` | Usoskin et al. 2005 |
+| Helium and heavier nucleons per proton | 0.3 | `neutronMonitor.py` | Usoskin et al. 2011 |
+| Modulation potential in 1996-1997 | 400 MV | `neutronMonitor.py` | Mishev et al. 2013, section 3 |
+| Cutoff rigidity of Oulu | 0.6 GV | `solarParticleDose.py` | Mishev et al. 2026, table 1 |
+| Smallest increase of the monitor | 1 % | `solarParticleDose.py` | Placeholder |
+| Years of solar minimum and maximum | 2008, 2009, 2019, 2020; 2000 to 2002, 2014, 2024, 2025 | `spaceWeather.py` | sunspot number, SILSO |
+| Size exponents | `data/bodySizeFactors.csv` | `pilot.py` | `bodySize/fitBodySize.py` |
+| Reference heights and weights | 163 cm, 60 kg; 176 cm, 73 kg | `pilot.py` | ICRP Publication 110 |
+| Possible heights and weights | 120 to 230 cm, 30 to 250 kg | `pilot.py` | Placeholder |
