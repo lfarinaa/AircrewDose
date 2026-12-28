@@ -25,7 +25,7 @@ The calculator is online at <https://lfarinaa.github.io/AircrewDose/>. The scrip
 | `python website/buildSite.py` | writes the pages to `website/site/` |
 | `python website/compareWithInstalled.py` | prints the results of both versions for ten flights |
 
-The dose rates are interpolated in tables of solar activity, cutoff rigidity and altitude. On ten flights between 2015 and 2027 the galactic dose agreed with the installed calculator within 1 %, the solar dose within 0.1 % and CARI-7A within 1.5 %. The workflow `.github/workflows/website.yml` publishes the site on GitHub Pages and refreshes the record every hour. PARMA, MAIRE+ and the Neutron Monitor Database allow non-commercial use only, so the site must stay free and without advertisements.
+The dose rates are interpolated in tables of solar activity, cutoff rigidity and altitude. On ten flights between 2015 and 2027 the galactic dose agreed with the installed calculator within 1 %, the solar dose within 0.1 % and CARI-7A within 1.5 %. The workflow `.github/workflows/website.yml` publishes the site on GitHub Pages and refreshes the record every hour. The first run extends the record in `website/startingWeather.json`. PARMA, MAIRE+ and the Neutron Monitor Database allow non-commercial use only, so the site must stay free and without advertisements.
 
 GitHub hosts the site and stores the internet address of visitors for security purposes. All visitors load the same files with the complete record, so the server learns neither the flight nor its date.
 
@@ -71,6 +71,24 @@ The effect of extra tissue depends on the energy of the neutrons that enter the 
 | above 200 MeV | 24 % | +2.1 ± 0.4 % | +1.8 ± 0.4 % |
 
 Below 20 MeV the extra tissue shields the organs. Above 200 MeV the dose rises, as expected when neutrons break up nuclei in the tissue and make new particles close to the organs. The two effects largely cancel in the sum of all neutrons.
+
+### The simulated bodies
+<p align="center"><img src="figures/bodies.png" alt="Four of the simulated bodies in three dimensions with their bones and organs, and a slice of each at the height of the kidneys" width="900"></p>
+
+The bodies are the adult reference phantoms of ICRP Publication 110, a woman and a man made from medical scans of real people. Each is a three-dimensional grid of small boxes (voxels), and every voxel belongs to one of about 140 organs and tissues with its own density and chemical composition. A voxel measures 1.8 x 1.8 x 4.8 mm in the woman (163 cm, 60 kg) and 2.1 x 2.1 x 8 mm in the man (176 cm, 73 kg). The figure is drawn by `bodySize/drawBodies.py` from the files that Geant4 reads. The surfaces in it are smoothed, and the slices show the voxels as they are, with the front of the body at the top.
+
+The other bodies are made from these two.
+
+| Change | Method | Bodies |
+|---|---|---|
+| height | all voxels are stretched along the body | 150 and 180 cm (woman), 160 and 195 cm (man) |
+| whole body wider or thinner | all voxels are scaled across the body | 48, 85 and 110 kg (woman), 58, 100 and 130 kg (man) |
+| more fat | fat is added under the skin below the head | 85 and 110 kg (woman), 99 and 129 kg (man) |
+| more muscle | muscle is added under the skin below the head | 84 kg (woman), 102 kg (man) |
+
+The layer of fat of the man of 99 kg is about 1.5 cm thick. The particles of the cockpit spectrum arrive from all directions, and Geant4 follows them and the new particles they make through the body. The energy they leave in each organ gives its dose, and the tissue weighting factors of ICRP Publication 103 combine the organs.
+
+The added tissue is a simplification. Real people also store fat around the organs, and real muscle grows below the fat, whereas the simulated layer lies on top of it. The bodies are straight with the arms at the sides, and the seat and the sitting posture of a pilot are not included.
 
 ## Uncertainty
 The printed standard uncertainty is 11 %, the spread of 11 codes around their median in EURADOS Report 2012-03. It applies to the galactic part and does not include the error of an assumed path. The solar particle part is known to a factor of about 2.

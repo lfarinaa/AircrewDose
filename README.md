@@ -43,7 +43,9 @@ Westbound flights take longer, and on three of the four routes they give more do
 ### Effect of the body
 <p align="center"><img src="docs/figures/bodySize.png" alt="Change of the dose with body size, and with 5 kg more fat or muscle for each particle and neutron energy" width="900"></p>
 
-Extra tissue lowers the dose from neutrons below 20 MeV and raises it from neutrons above 200 MeV. The effects nearly cancel, so 5 kg more fat lowers the dose by about 0.6 %.
+<p align="center"><img src="docs/figures/bodies.png" alt="Four of the simulated bodies in three dimensions with their bones and organs, and a slice of each at the height of the kidneys" width="800"></p>
+
+The human bodies are simulated with Geant4. Extra tissue lowers the dose from neutrons below 20 MeV and raises it from neutrons above 200 MeV. The effects nearly cancel, so 5 kg more fat lowers the dose by about 0.6 %.
 
 ```
 tools/fetchData.sh

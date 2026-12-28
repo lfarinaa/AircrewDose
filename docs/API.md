@@ -415,9 +415,14 @@ A space weather source could not be read or has no data for the requested time.
 
 The GOES archive has no file for a day.
 
+### `request(address, parameters=None)`
+
+Downloads one address and returns the response of requests. A service that is busy (status 429 or 503) is asked again after the time it names, or
+after the times of retryWaits. Raises SpaceWeatherError when the address cannot be read.
+
 ### `download(address, parameters=None)`
 
-Downloads one address and returns its text; raises SpaceWeatherError when it cannot be read.
+Text of one address (see request).
 
 ### `ouluCounts(start, end, resolution=60)`
 
@@ -630,6 +635,46 @@ Compares the reference bodies with the ICRP 116 effective dose coefficients (iso
 ### `sexAverage(name, eventCount, seeds)`
 
 Weighted dose per batch, averaged over the two reference bodies, by species.
+
+## `bodySize/drawBodies.py`
+
+Draws the simulated bodies in three dimensions from the voxel files that bodyDose.cc reads, and writes docs/figures/bodies.png.
+
+Every body is turned about its axis and seen from the front along parallel rays. The surface of each group of organs is where its smoothed occupancy (the
+share of the neighbourhood that belongs to the group) first exceeds a threshold along a ray. The skin and the ribs are drawn translucent over the organs. The lower row shows the
+voxels of one slice at the height of the kidneys, without smoothing. The bodies come from ICRP Publication 110 (key icrp110).
+
+### `readBody(name)`
+
+Organ numbers [z][y][x] of a body written by buildBody.py, from the toes up and from the front to the back, and its voxel sizes (mm).
+
+### `turnBody(organs, voxel)`
+
+Organ numbers [z][depth][right] on a grid of pixelSize across the axis, after the turn about the axis; the slices along the axis are kept.
+
+### `surface(selected, sliceThickness, threshold=0.4)`
+
+Depth (pixels, infinite where nothing is hit) and unit normals [up][right][3] of the surface of the selected voxels, seen along the depth axis.
+
+### `surfaceInBox(selected, scale, threshold)`
+
+The surface of the voxels in a box around them (see surface); scale is the thickness of the slices over pixelSize.
+
+### `shade(colour, normals)`
+
+Colour [up][right][3] of a matt surface under one lamp and diffuse light.
+
+### `drawBody(name)`
+
+Picture [up][right][3] of one body on a white background, its slice at the height of the kidneys (organ numbers) and the voxel sizes (mm).
+
+### `colourSlice(organs)`
+
+Colours [y][x][3] of the voxels of one slice.
+
+### `main()`
+
+Draws all the bodies at one scale, with their slices below.
 
 ## `bodySize/fitBodySize.py`
 
