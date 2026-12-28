@@ -102,7 +102,7 @@ The particles of the cockpit spectrum arrive from all directions, and Geant4 fol
 
 **Surroundings and posture.** Only the body is simulated.
 
-- The body is alone in vacuum. The cabin, the seat, the instruments, the fuel and other people are not in the simulation. The aircraft enters only through the cockpit spectrum of PARMA, for an aircraft of 245 t.
+- The body is alone in vacuum. The cabin, the seat, the instruments, the fuel and other people are not in the simulation. The aircraft enters only through the cockpit spectrum of PARMA, for an aircraft of 245 t. PARMA changes only the neutrons: in this field an aircraft of 245 t lowers their dose by 22 % and the whole effective dose by 5 %. The effect of the walls on protons, photons, electrons and muons is not included in any dose of the calculator, and the walls are not modelled as a structure.
 - The body is straight, with the arms at the sides. The particles arrive equally from all directions, so it makes no difference whether it stands or lies. A sitting body has another shape. For another family of bodies, the dose in the sitting and the standing posture differed by about 1 % (Alves et al. 2016, https://doi.org/10.1088/0952-4746/36/4/885, abstract).
 - In flight more particles come from above than from below. This is not included.
 
