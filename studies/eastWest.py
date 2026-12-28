@@ -110,14 +110,14 @@ def draw(table, cycle, shown):
     doseAxes.set(xlabel="Galactic effective dose (µSv)", ylim=(-0.6, len(pairs) - 0.4), xlim=(0, 1.2 * table["dose"].max()))
     doseAxes.invert_yaxis()
     doseAxes.legend(loc="lower left")
-    cycleAxes.errorbar(cycle.index, 100 * cycle["deviation"], 100 * cycle["scatter"], color="black", marker="o", markersize=3.5, linewidth=1, capsize=2)
+    cycleAxes.errorbar(cycle.index, 100 * cycle["deviation"], 100 * cycle["scatter"], color="black", marker="o", markersize=5, linewidth=2.2, capsize=3)
     cycleAxes.set(xlabel="Local solar time (h)", ylabel="Count rate at Oulu, deviation (%)", xlim=(0, 24), ylim=(-0.65, 0.65), xticks=range(0, 25, 6))
     for direction, effect in shown.items():
-        effectAxes.plot(range(25), 100 * np.append(effect, effect[0]), label=direction, markevery=3, linewidth=1.4, **directionStyles[direction])
+        effectAxes.plot(range(25), 100 * np.append(effect, effect[0]), label=direction, markevery=3, markersize=7, linewidth=2.4, **directionStyles[direction])
     effectAxes.set(xlabel="Take-off (UTC, h)", ylabel=f"Change of the dose, {shownPair} (%)", xlim=(0, 24), ylim=(-0.65, 0.95), xticks=range(0, 25, 6))
     effectAxes.legend(loc="upper right")
     for axes in (cycleAxes, effectAxes):
-        axes.axhline(0, color="gray", linewidth=0.7)
+        axes.axhline(0, color="gray", linewidth=1.2)
     figure.tight_layout()
     figure.savefig(studyFolder.parent / "docs" / "figures" / "eastWest.png", bbox_inches="tight")
 

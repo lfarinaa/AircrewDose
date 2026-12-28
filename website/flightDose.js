@@ -81,7 +81,7 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
   /** Solar activity index of a flight and the sentence that names its source (spaceWeather.py, solarActivity). */
   function solarActivity(time) {
     const daily = models.wDaily[Math.floor((time - parseDay(models.wStart)) / dayLength)];
-    if (daily !== undefined && daily !== null) return { wIndex: daily / 10, source: `daily solar activity table of PARMA (${formatDay(time)})` };
+    if (daily !== undefined && daily !== null) return { wIndex: daily / 10, source: `daily solar activity table of PARMA for ${formatDay(time)}` };
     const hourly = weather.wHourly[Math.floor((time - parseDay(weather.wHourlyStart)) / hourLength)];
     if (hourly !== undefined && hourly !== null) return { wIndex: hourly, source: `Oulu neutron monitor, 24 hours around ${formatHour(time)} UTC` };
     if (time < Date.parse(weather.updated + "Z") - dayLength) throw new Error("There is no solar activity record for this date. The record starts in 1951.");

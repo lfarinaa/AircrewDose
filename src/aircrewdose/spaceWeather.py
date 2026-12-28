@@ -146,7 +146,7 @@ def solarActivity(flightTime):
     table = dailyWIndexTable()
     day = pd.Timestamp(flightTime.date())
     if day in table.index:
-        return SolarActivity(float(table[day]), f"daily solar activity table of PARMA ({flightTime:%Y-%m-%d})")
+        return SolarActivity(float(table[day]), f"daily solar activity table of PARMA for {flightTime:%Y-%m-%d}")
     now = datetime.now(timezone.utc)
     if flightTime > now + timedelta(hours=1):
         counts = ouluCounts(now - timedelta(days=solarRotation), now)

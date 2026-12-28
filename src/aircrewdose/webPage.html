@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aircrew dose</title>
 <style>
-:root{--ink:#1c2733;--soft:#5c6b7a;--line:#d5dce3;--paper:#fff;--ground:#f3f6f8;--mark:#0b6e99}
-@media(prefers-color-scheme:dark){:root{--ink:#e8edf2;--soft:#9aa9b8;--line:#34414e;--paper:#1b242d;--ground:#12181e;--mark:#5bb8e0}}
+:root{--ink:#1c2733;--soft:#5c6b7a;--line:#d5dce3;--paper:#fff;--ground:#f3f6f8;--mark:#0b6e99;--neutrons:#1F4E79;--protons:#9C2F2F;--heavierIons:#6B6B6B;--muons:#7A5C1E;--electrons:#2F6B4F;--photons:#5E4B8B;--solar:#B85C00}
+@media(prefers-color-scheme:dark){:root{--ink:#e8edf2;--soft:#9aa9b8;--line:#34414e;--paper:#1b242d;--ground:#12181e;--mark:#5bb8e0;--neutrons:#7FB2E0;--protons:#E39A94;--heavierIons:#A8A8A8;--muons:#CDB06A;--electrons:#86C5A4;--photons:#B5A5DC;--solar:#F0A050}}
 *{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
 main{max-width:980px;margin:0 auto;padding:28px 16px}h1{font-size:1.5rem;margin:0 0 14px}h2{font-size:1rem;margin:22px 0 4px}p{margin:6px 0}a{color:var(--mark)}
 form,section{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:18px}
@@ -19,7 +19,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 18px;margin:12px 0
 .chart{position:relative}.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--paper);border-radius:4px;padding:5px 9px;font-size:.8rem;white-space:pre;z-index:4}
 svg{width:100%;height:auto;display:block}svg text{fill:var(--ink);font-size:13px}svg .axis{font-size:14px}
 .bars{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;align-items:center;font-variant-numeric:tabular-nums}.bar{height:14px;border-radius:0 4px 4px 0;background:var(--line);display:inline-block;margin-right:8px;vertical-align:middle}.bar.this{background:var(--mark)}
-.key{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:8px}
+.key{display:inline-block;width:18px;height:4px;margin-right:8px;vertical-align:middle}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.93rem}td,th{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--soft);font-weight:500}td:nth-child(2),td:nth-child(3){white-space:nowrap}
 @media(max-width:560px){dl{grid-template-columns:1fr}dd{margin-bottom:8px}}
 </style></head><body><main><h1>Cosmic radiation dose of a flight</h1>
@@ -47,11 +47,12 @@ const form=document.getElementById("flightForm"),result=document.getElementById(
 form.time.value=new Date(Date.now()-864e5).toISOString().slice(0,11)+"10:00"; // yesterday, so that the space weather of the whole flight is recorded
 const addElement=(parent,tag,text,className)=>{const element=document.createElement(tag);if(text!==undefined)element.textContent=text;if(className)element.className=className;parent.append(element);return element};
 const signed=(value,digits)=>(value<0?"−":"+")+Math.abs(value).toFixed(digits);
-// Colours as in plotStyle.py
-const particles={neutrons:["Neutrons","#4477AA","Cosmic rays knock them out of the nuclei of the air. Having no charge, they travel far and hit nuclei inside the body."],
-  protons:["Protons","#EE6677","Most are produced in the air, and some arrive from space."],heavierIons:["Heavier nuclei","#AA3377","These are helium and heavier nuclei from space. Most break up high in the atmosphere."],
-  muons:["Muons","#CCBB44","They resemble heavy electrons and pass through a lot of matter. Their share is largest at low altitude."],electrons:["Electrons and positrons","#228833","They come from showers that cosmic rays start in the air."],
-  photons:["Photons","#66CCEE","These are gamma rays from the same showers."],solar:["Solar storm particles","#ff7f0e","This is all the radiation that protons from a solar storm produce."]};
+// Colours (defined at the top) and dash patterns as in plotStyle.py
+const dashes={"protons":"12 6","heavierIons":"3 4","muons":"14 5 3 5","photons":"7 9"};
+const particles={neutrons:["Neutrons","var(--neutrons)","Cosmic rays knock them out of the nuclei of the air. Having no charge, they travel far and hit nuclei inside the body."],
+  protons:["Protons","var(--protons)","Most are produced in the air, and some arrive from space."],heavierIons:["Heavier nuclei","var(--heavierIons)","These are helium and heavier nuclei from space. Most break up high in the atmosphere."],
+  muons:["Muons","var(--muons)","They resemble heavy electrons and pass through a lot of matter. Their share is largest at low altitude."],electrons:["Electrons and positrons","var(--electrons)","They come from showers that cosmic rays start in the air."],
+  photons:["Photons","var(--photons)","These are gamma rays from the same showers."],solar:["Solar storm particles","var(--solar)","This is all the radiation that protons from a solar storm produce."]};
 const explanations={
   effective:"This is the official quantity of radiation protection, and the legal limits refer to it. It adds up the dose in all organs, weighted by how harmful each kind of radiation is and how sensitive each organ is. It is defined for a standard person (the average of a reference man and a reference woman), so it does not change with your body. 1000 µSv are 1 mSv. In the European Union, aircrew doses must be assessed when they could exceed 1 mSv per year, and the limit is 20 mSv per year.",
   galactic:"This dose comes from particles that reach the Earth all the time from outside the solar system. They collide with the air and create showers of neutrons, protons, electrons and other particles, and those give the dose. On almost every flight this is nearly the whole dose. It grows with altitude and towards the poles, and is lower when the Sun is active.",
@@ -67,28 +68,26 @@ function explain(parent,tag,text,key){const element=addElement(parent,tag),term=
 function roundTicks(highest,count){ // round tick values from 0 up to highest, and the distance of the minor ticks
   const rough=highest/count,power=10**Math.floor(Math.log10(rough)),[step,parts]=[[1,5],[2,4],[5,5],[10,5]].map(([factor,parts])=>[factor*power,parts]).find(([value])=>value>=rough*.999);
   return {step,minor:step/parts,digits:Math.max(0,-Math.floor(Math.log10(step)+1e-9))}}
-function drawChart(hours,layers,axisTitle,describe){ // framed plot against the time since take-off: stacked areas, or one line for a single layer; the cursor describes the nearest point
-  const isStacked=layers.length>1,width=900,left=70,right=14,top=12,legendHeight=isStacked?46:0,height=(isStacked?350:230)+legendHeight,bottom=50+legendHeight,namespace="http://www.w3.org/2000/svg",box=document.createElement("div");box.className="chart";
+function drawChart(hours,layers,axisTitle,describe){ // framed plot against the time since take-off: one line per layer and, for several layers, their total; the cursor describes the nearest point
+  const hasTotal=layers.length>1,width=900,left=70,right=14,top=12,legendHeight=hasTotal?46:0,height=(hasTotal?350:230)+legendHeight,bottom=50+legendHeight,namespace="http://www.w3.org/2000/svg",box=document.createElement("div");box.className="chart";
   const svg=document.createElementNS(namespace,"svg");svg.setAttribute("viewBox",`0 0 ${width} ${height}`);svg.setAttribute("role","img");svg.setAttribute("aria-label",axisTitle+" against the time since take-off");box.append(svg);
   const add=(name,attributes,text)=>{const node=document.createElementNS(namespace,name);for(const key in attributes)node.setAttribute(key,attributes[key]);if(text!==undefined)node.textContent=text;svg.append(node);return node};
   const totals=hours.map((_,index)=>layers.reduce((sum,layer)=>sum+layer.values[index],0)),lastHour=hours.at(-1),highest=(Math.max(...totals)||1)*1.08,floor=height-bottom;
   const toX=hour=>left+(width-left-right)*hour/lastHour,toY=value=>floor-(floor-top)*Math.max(value,0)/highest;
   const place=values=>values.map((value,index)=>`${toX(hours[index]).toFixed(1)},${toY(value).toFixed(1)}`);
-  if(isStacked){let below=hours.map(()=>0);for(const layer of layers){const above=below.map((value,index)=>value+layer.values[index]);
-      add("polygon",{points:[...place(above),...place(below).reverse()].join(" "),fill:layer.color,"fill-opacity":.8});add("polyline",{points:place(above).join(" "),fill:"none",stroke:"var(--paper)","stroke-width":1});below=above}
-    add("polyline",{points:place(totals).join(" "),fill:"none",stroke:"var(--ink)","stroke-width":1.5})}
-  else add("polyline",{points:place(layers[0].values).join(" "),fill:"none",stroke:"var(--soft)","stroke-width":2,"stroke-dasharray":"7 4"}); // altitudes are dashed grey in every figure
+  for(const layer of layers)add("polyline",{points:place(layer.values).join(" "),fill:"none",stroke:layer.color,"stroke-width":hasTotal?2.8:2.4,"stroke-dasharray":layer.dash||"none"});
+  if(hasTotal)add("polyline",{points:place(totals).join(" "),fill:"none",stroke:"var(--ink)","stroke-width":3.8,"stroke-linejoin":"round"});
   // frame with inward ticks on all four sides
   const tick=(x1,y1,x2,y2)=>add("line",{x1,y1,x2,y2,stroke:"var(--ink)","stroke-width":1});
   add("rect",{x:left,y:top,width:width-left-right,height:floor-top,fill:"none",stroke:"var(--ink)","stroke-width":1});
-  const xTicks=roundTicks(lastHour,8),yTicks=roundTicks(highest,isStacked?6:4);
+  const xTicks=roundTicks(lastHour,8),yTicks=roundTicks(highest,hasTotal?6:4);
   for(let index=0;index*xTicks.minor<=lastHour*1.0001;index++){const hour=index*xTicks.minor,isMajor=index%Math.round(xTicks.step/xTicks.minor)===0,size=isMajor?8:4;
     tick(toX(hour),floor,toX(hour),floor-size);tick(toX(hour),top,toX(hour),top+size);if(isMajor)add("text",{x:toX(hour),y:floor+18,"text-anchor":"middle"},hour.toFixed(xTicks.digits))}
   for(let index=0;index*yTicks.minor<=highest;index++){const value=index*yTicks.minor,isMajor=index%Math.round(yTicks.step/yTicks.minor)===0,size=isMajor?8:4;
     tick(left,toY(value),left+size,toY(value));tick(width-right,toY(value),width-right-size,toY(value));if(isMajor)add("text",{x:left-8,y:toY(value)+4.5,"text-anchor":"end"},value.toFixed(yTicks.digits))}
   add("text",{x:(left+width-right)/2,y:floor+40,"text-anchor":"middle",class:"axis"},"Time since take-off (h)");
   add("text",{transform:`translate(17 ${(top+floor)/2}) rotate(-90)`,"text-anchor":"middle",class:"axis"},axisTitle);
-  if(isStacked)layers.forEach((layer,index)=>{const x=left+(index%4)*(width-left-right)/4,y=floor+56+20*Math.floor(index/4);add("rect",{x,y:y+1,width:18,height:11,fill:layer.color,"fill-opacity":.8});add("text",{x:x+25,y:y+11},layer.name)});
+  if(hasTotal)[{name:"Total",color:"var(--ink)"},...layers].forEach((layer,index)=>{const x=left+(index%4)*(width-left-right)/4,y=floor+62+20*Math.floor(index/4);add("line",{x1:x,x2:x+32,y1:y,y2:y,stroke:layer.color,"stroke-width":index?2.8:3.8,"stroke-dasharray":layer.dash||"none"});add("text",{x:x+39,y:y+4.5},layer.name)});
   const cursor=add("line",{y1:top,y2:floor,stroke:"var(--ink)","stroke-width":1,"stroke-dasharray":"4 3",visibility:"hidden"}),tip=addElement(box,"div",undefined,"tip");tip.hidden=true;
   svg.addEventListener("pointermove",event=>{const area=svg.getBoundingClientRect(),hour=((event.clientX-area.left)/area.width*width-left)/(width-left-right)*lastHour;
     let nearest=0;hours.forEach((value,index)=>{if(Math.abs(value-hour)<Math.abs(hours[nearest]-hour))nearest=index});
@@ -103,7 +102,7 @@ function showParticles(answer){
   const doses={...answer.speciesDoses};if(answer.solarDose>0)doses.solar=answer.solarDose;
   const rates={...answer.profile.speciesRates,solar:answer.profile.solarRate},names=Object.keys(doses),hours=answer.profile.hours;
   addElement(details,"p","The chart splits the dose rate by the particle that enters the body. Move over it to read the shares at any moment.","soft");
-  details.append(drawChart(hours,names.map(name=>({name:particles[name][0],values:rates[name],color:particles[name][1]})),"Effective dose rate (µSv/h)",index=>{
+  details.append(drawChart(hours,names.map(name=>({name:particles[name][0],values:rates[name],color:particles[name][1],dash:dashes[name]})),"Effective dose rate (µSv/h)",index=>{
     const total=names.reduce((sum,name)=>sum+rates[name][index],0),sorted=[...names].sort((a,b)=>rates[b][index]-rates[a][index]);
     return hours[index].toFixed(1)+" h, "+Math.round(answer.profile.altitude[index]).toLocaleString("en")+" ft: "+total.toFixed(2)+" µSv/h\n"+sorted.map(name=>(total>0?(100*rates[name][index]/total).toFixed(0):"0").padStart(3)+" %  "+particles[name][0]).join("\n")}));
   addElement(details,"p","The table adds up the whole flight.","soft");const add=addTable(details,["Particle","Dose","Share","Origin"]);
@@ -148,7 +147,7 @@ form.addEventListener("submit",async event=>{event.preventDefault();result.hidde
     const cycle=answer.solarCycleDoses;addElement(result,"h2","Comparison over the solar cycle");
     result.append(drawBars([["This flight",answer.effectiveDose,true],["Average at solar minimum",cycle.solarMinimum],["Average of two whole cycles",cycle.average],["Average at solar maximum",cycle.solarMaximum]]));
     addElement(result,"h2","Altitude");const altitude=answer.profile.altitude,feet=value=>Math.round(value).toLocaleString("en")+" ft";
-    result.append(drawChart(answer.profile.hours,[{values:altitude.map(value=>value/1000)}],"Altitude (1000 ft)",index=>answer.profile.hours[index].toFixed(1)+" h: "+feet(altitude[index])));
+    result.append(drawChart(answer.profile.hours,[{values:altitude.map(value=>value/1000),color:"var(--soft)",dash:"7 4"}],"Altitude (1000 ft)",index=>answer.profile.hours[index].toFixed(1)+" h: "+feet(altitude[index])));
     for(const note of answer.notes)addElement(result,"p",note)
   }catch(problem){result.replaceChildren();addElement(result,"p","The calculation failed: "+problem.message,"error")}});
 </script></body></html>

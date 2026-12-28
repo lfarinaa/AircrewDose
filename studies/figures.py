@@ -35,9 +35,9 @@ def drawSolarCycle():
     wIndexSeries = dailyWIndexTable()["1996":]
     levels = pd.read_csv(studyFolder / "solarCycle.csv").query("route == 'LHR-JFK'").set_index("level")["galacticDose"]
     figure, axes = plt.subplots(figsize=(9, 4))
-    axes.plot(wIndexSeries.index, np.interp(wIndexSeries, wIndexGrid, doseGrid), linewidth=0.6, **galacticStyle)
+    axes.plot(wIndexSeries.index, np.interp(wIndexSeries, wIndexGrid, doseGrid), linewidth=1.0, **galacticStyle)
     for level, label in (("solar minimum", "solar minimum"), ("reference", "two-cycle average"), ("solar maximum", "solar maximum")):
-        axes.axhline(levels[level], color="black", linestyle="--", linewidth=0.8)
+        axes.axhline(levels[level], color="black", linestyle="--", linewidth=1.6)
         axes.annotate(f"{label}: {levels[level]:.1f} µSv", (1.01, levels[level]), xycoords=("axes fraction", "data"), va="center", fontsize=9)
     axes.annotate("19 to 21 January 2026", (pd.Timestamp("2026-01-20"), np.interp(wIndexSeries["2026-01-20"], wIndexGrid, doseGrid)), xytext=(-150, -2),
                   textcoords="offset points", fontsize=9, arrowprops={"arrowstyle": "-", "linewidth": 0.8})
@@ -55,10 +55,10 @@ def drawStorms():
         halfStep = pd.Timedelta(hours=1.5)  # flights take off every three hours
         edges = [*(table["takeOff"] - halfStep), table["takeOff"].iloc[-1] + halfStep]
         total = table["galacticDose"] + table["solarDose"]
-        axes.stairs(table["galacticDose"], edges, fill=True, alpha=0.35, linewidth=0, label="galactic cosmic rays", **galacticStyle)
-        axes.stairs(total, edges, baseline=table["galacticDose"], fill=True, alpha=0.55, linewidth=0, label="solar particles", **solarStyle)
-        axes.stairs(total, edges, baseline=None, color="black", linewidth=1.1, label="total")
-        axes.axhline(average, color="black", linestyle="--", linewidth=0.9, label="two-cycle average")
+        axes.stairs(total, edges, baseline=None, color="black", linewidth=3.2, label="total")
+        axes.stairs(table["galacticDose"], edges, baseline=None, linewidth=2.2, linestyle=(0, (4, 2)), label="galactic cosmic rays", **galacticStyle)
+        axes.stairs(table["solarDose"], edges, baseline=None, linewidth=2.4, label="solar particles", **solarStyle)
+        axes.axhline(average, color="gray", linestyle=":", linewidth=1.8, label="two-cycle average")
         axes.set_xlim(edges[0], edges[-1])
         axes.xaxis.set_major_locator(mdates.DayLocator())
         axes.xaxis.set_minor_locator(mdates.HourLocator(byhour=(6, 12, 18)))

@@ -1,12 +1,17 @@
 """Colours and line styles of every figure of the project (listed in docs/MANUAL.md, "Plot conventions")."""
 doseRateColormap = "inferno"  # reserved for dose rates
-doseRateStyle = {"color": "tab:blue", "linestyle": "-", "linewidth": 2}
-altitudeStyle = {"color": "gray", "linestyle": "--", "linewidth": 1.3}
+doseRateStyle = {"color": "black", "linestyle": "-", "linewidth": 3.2}  # totals
+altitudeStyle = {"color": "gray", "linestyle": "--", "linewidth": 2.2}
 routeStyle = {"color": "cyan", "linestyle": "-", "linewidth": 1.8}  # a colour that inferno does not contain
-speciesColors = {"neutrons": "#4477AA", "protons": "#EE6677", "heavierIons": "#AA3377", "muons": "#CCBB44", "electrons": "#228833",
-                 "photons": "#66CCEE"}  # Paul Tol's bright colour-blind-safe set, https://personal.sron.nl/~pault/
-galacticStyle = {"color": "tab:blue"}   # dose from galactic cosmic rays
-solarStyle = {"color": "tab:orange"}    # dose from solar particles
+# Muted colours with their own dash pattern; the page (webPage.html) has the same ones, and lighter versions for a dark background
+speciesStyles = {"neutrons": {"color": "#1F4E79", "linestyle": '-'},
+                 "protons": {"color": "#9C2F2F", "linestyle": (0, (6, 2.5))},
+                 "heavierIons": {"color": "#6B6B6B", "linestyle": (0, (1.5, 2))},
+                 "muons": {"color": "#7A5C1E", "linestyle": (0, (8, 2.5, 1.5, 2.5))},
+                 "electrons": {"color": "#2F6B4F", "linestyle": '-'},
+                 "photons": {"color": "#5E4B8B", "linestyle": (0, (2.5, 3))}}
+galacticStyle = {"color": "#1F4E79"}   # dose from galactic cosmic rays
+solarStyle = {"color": "#B85C00"}    # dose from solar particles
 bodyKindStyles = {"frame": {"color": "#4477AA", "marker": "o", "linestyle": "-"}, "fat": {"color": "#EE6677", "marker": "s", "linestyle": "--"},
                   "muscle": {"color": "#228833", "marker": "^", "linestyle": ":"}}  # ways of adding weight to a body
 # Settings of matplotlib for every figure: a full frame with inward major and minor ticks on all sides
