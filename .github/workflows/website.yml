@@ -13,28 +13,34 @@ permissions:
 concurrency:
   group: pages
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install .
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         id: pages
       # the published record is extended; without one the whole record is built, which takes some minutes
       - run: curl -sSf -o website/site/data/weather.json "${{ steps.pages.outputs.base_url }}/data/weather.json" || rm -f website/site/data/weather.json
       - run: python website/updateWeather.py
       - run: python website/buildSite.py
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: website/site
-      - uses: actions/deploy-pages@v4
+  # a job of its own, because the uploaded pages are not always listed right after the upload
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
         id: deployment
