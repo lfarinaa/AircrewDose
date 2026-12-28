@@ -36,7 +36,7 @@ def solarCycleDoses():
     for departure, arrival in routes:
         path = assumedFlightPath(departure, arrival, datetime(2026, 1, 15, 10))
         for level, wIndex in activityLevels().items():
-            dose = computeFlightDose(path, wIndex=wIndex, kpIndex=quietKp, useLiveProtons=False)
+            dose = computeFlightDose(path, wIndex=wIndex, kpIndex=quietKp, useLiveProtons=False, withComparisons=False)
             rows.append({"route": f"{departure}-{arrival}", "level": level, "wIndex": wIndex, "galacticDose": dose.galacticDose})
     return pd.DataFrame(rows)
 
@@ -49,7 +49,7 @@ def stormDoses():
     def computeRow(flight):
         """Table row of one flight (storm, departure, arrival, take-off time)."""
         storm, departure, arrival, takeOff = flight
-        dose = computeFlightDose(assumedFlightPath(departure, arrival, takeOff))
+        dose = computeFlightDose(assumedFlightPath(departure, arrival, takeOff), withComparisons=False)
         return {"storm": storm, "route": f"{departure}-{arrival}", "takeOff": takeOff, "galacticDose": dose.galacticDose, "solarDose": dose.solarDose,
                 "wIndex": dose.solarActivity.wIndex, "highestKp": np.nanmax(dose.profile["kpIndex"]), "notes": " ".join(dose.notes)}
 

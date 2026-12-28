@@ -27,8 +27,9 @@ def resultDictionary(dose):
             "uncertainty": dose.uncertainty, "solarDose": dose.solarDose, "ambientDose": dose.ambientDose,
             "personalDose": dose.personalDose, "sex": dose.pilot.sex, "size": sizeDictionary(dose), "pregnant": dose.pilot.pregnant,
             "speciesDoses": dose.speciesDoses, "solarActivityIndex": dose.solarActivity.wIndex, "solarActivitySource": dose.solarActivity.source,
-            "highestKp": None if dose.profile["kpIndex"].isna().all() else float(np.nanmax(dose.profile["kpIndex"])), "notes": dose.notes, "solarCycleDoses": dose.solarCycleDoses,
-            "profile": {"hours": (dose.profile["elapsedTime"] / 60).round(3).tolist(), "latitude": dose.profile["latitude"].round(3).tolist(),
+            "highestKp": None if dose.profile["kpIndex"].isna().all() else float(np.nanmax(dose.profile["kpIndex"])), "notes": dose.notes, "solarCycleDoses": dose.solarCycleDoses, "standardCodes": dose.standardCodes,
+            "profile": {"speciesRates": {name: dose.profile[f"{name}DoseRate"].round(4).tolist() for name in dose.speciesDoses},
+                        "solarRate": dose.profile["solarDoseRate"].fillna(0).round(4).tolist(), "hours": (dose.profile["elapsedTime"] / 60).round(3).tolist(), "latitude": dose.profile["latitude"].round(3).tolist(),
                         "longitude": dose.profile["longitude"].round(3).tolist(), "altitude": dose.profile["altitude"].round(0).tolist(),
                         "doseRate": (dose.profile["galacticDoseRate"] + dose.profile["solarDoseRate"].fillna(0)).round(4).tolist()}}
 
@@ -52,6 +53,7 @@ def resultText(dose):
         lines.append(f"Share of the {unbornChildLimit:.0f} mSv limit for the unborn child: {dose.effectiveDose / (10 * unbornChildLimit):.1f} %")
     lines.append(f"Same flight over the solar cycle: {dose.solarCycleDoses['solarMinimum']:.1f} µSv at solar minimum, "
                  f"{dose.solarCycleDoses['average']:.1f} on average, {dose.solarCycleDoses['solarMaximum']:.1f} at solar maximum (galactic, quiet field)")
+    lines += [f"{code['name']}: effective dose {code['effectiveDose']:.1f} µSv, H*(10) {code['ambientDose']:.1f} µSv. {code['note']}" for code in dose.standardCodes]
     lines += [f"Solar activity index          {dose.solarActivity.wIndex:6.0f} MV   ({dose.solarActivity.source})"]
     lines += [f"Note: {note}" for note in dose.notes]
     return "\n".join(lines)

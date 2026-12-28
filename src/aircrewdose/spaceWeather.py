@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from io import BytesIO, StringIO
+from threading import Lock
 
 import h5py
 import numpy as np
@@ -54,7 +55,11 @@ def download(address, parameters=None):
 
 def ouluCounts(start, end, resolution=60):
     """Count rates of the Oulu neutron monitor (pandas Series, counts/s, indexed by the start of each interval in Coordinated
-    Universal Time) between two datetimes, averaged over resolution minutes. Periods that ended over 60 days ago are cached."""
+    Universal Time) between two datetimes, averaged over resolution minutes. Periods that ended over 60 days ago are cached. Whole days are
+    requested, so that the service does not learn the time of a flight."""
+    requestedStart, requestedEnd = start, end
+    start = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    end = min(end.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1), max(datetime.now(timezone.utc), start + timedelta(hours=1)))
     settled = end < datetime.now(timezone.utc) - timedelta(days=60)  # after that the monthly validation of the station is done
     cacheFile = cacheFolder / f"oulu_{start:%Y%m%d%H}_{end:%Y%m%d%H}_{resolution}.txt"
     if settled and cacheFile.exists():
@@ -73,7 +78,11 @@ def ouluCounts(start, end, resolution=60):
     if not rows:
         raise SpaceWeatherError(f"The Oulu neutron monitor has no data between {start:%Y-%m-%d %H:%M} and {end:%Y-%m-%d %H:%M}")
     times, counts = zip(*rows)
-    return pd.Series(np.array(counts, dtype=float), index=pd.to_datetime(times, utc=True), name="counts")
+    series = pd.Series(np.array(counts, dtype=float), index=pd.to_datetime(times, utc=True), name="counts")
+    series = series[(series.index >= requestedStart) & (series.index <= requestedEnd)]
+    if series.empty:
+        raise SpaceWeatherError(f"The Oulu neutron monitor has no data between {requestedStart:%Y-%m-%d %H:%M} and {requestedEnd:%Y-%m-%d %H:%M}")
+    return series
 
 
 @lru_cache(maxsize=1)
@@ -146,16 +155,37 @@ def solarActivity(flightTime):
     return SolarActivity(float(wIndexFromCounts(counts.mean())), f"Oulu neutron monitor, {counts.index[0]:%Y-%m-%d %H:%M} to {counts.index[-1]:%Y-%m-%d %H:%M} UTC")
 
 
+kpLock = Lock()  # so that flights computed side by side share one download
+
+
+def monthlyKp(year, month):
+    """Kp of one month (Series indexed by the start of the 3-hour intervals), from GFZ Potsdam. A whole month is requested, so that the
+    service does not learn the time of a flight. Months that ended over 60 days ago are cached."""
+    start = pd.Timestamp(year=year, month=month, day=1, tz="UTC")
+    end = start + pd.DateOffset(months=1) - pd.Timedelta(hours=3)
+    cacheFile = cacheFolder / f"kp_{year}{month:02d}.csv"
+    with kpLock:
+        if cacheFile.exists():
+            table = pd.read_csv(cacheFile, index_col=0)["Kp"]
+            table.index = pd.to_datetime(table.index, utc=True)
+            return table
+        text = download(kpAddress, {"start": f"{start:%Y-%m-%dT%H:%M:%SZ}", "end": f"{end:%Y-%m-%dT%H:%M:%SZ}", "index": "Kp"})
+        answer = pd.read_json(StringIO(text), typ="series")
+        series = pd.Series(np.array(answer.get("Kp", []), dtype=float), index=pd.to_datetime(answer.get("datetime", []), utc=True), name="Kp").sort_index()
+        if end < pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=60):
+            cacheFolder.mkdir(exist_ok=True)
+            series.to_csv(cacheFile)
+        return series
+
+
 def kpIndices(times):
     """Geomagnetic activity index Kp (0 to 9) at the given times (list of datetimes), from GFZ Potsdam. Times after the last value
     get not-a-number, so that a caller can tell a quiet field from an unknown one."""
-    start, end = min(times) - timedelta(hours=3), max(times) + timedelta(hours=3)
-    text = download(kpAddress, {"start": f"{start:%Y-%m-%dT%H:%M:%SZ}", "end": f"{end:%Y-%m-%dT%H:%M:%SZ}", "index": "Kp"})
-    table = pd.read_json(StringIO(text), typ="series")
-    intervalStarts = pd.to_datetime(table.get("datetime", []), utc=True)
-    if len(intervalStarts) == 0:
+    months = sorted({(time.year, time.month) for time in times if time <= datetime.now(timezone.utc)})
+    monthTables = [table for table in (monthlyKp(*month) for month in months) if len(table)]
+    if not monthTables:
         return np.full(len(times), np.nan)
-    kpSeries = pd.Series(np.array(table["Kp"], dtype=float), index=intervalStarts).sort_index()
+    kpSeries = pd.concat(monthTables)
     requested = pd.DatetimeIndex(times)
     positions = kpSeries.index.searchsorted(requested, side="right") - 1
     kpValues = np.where(positions >= 0, kpSeries.to_numpy()[np.maximum(positions, 0)], np.nan)

@@ -13,6 +13,11 @@ Run `tools/fetchData.sh` once. It downloads the third-party codes and data into 
 
 A path file has the columns `time` (ISO 8601, Coordinated Universal Time), `latitude` and `longitude` (degrees), and `altitude` (feet, pressure altitude). From Python, use `computeFlightDose` with `assumedFlightPath` or `readFlightPath`; the [API reference](API.md) lists every function.
 
+The page shows the dose by particle for the whole flight and at every moment, the predictions of other codes, and an explanation of each result under its dotted name. A dose reported by an employer can be entered to see how far it is from each code. Codes differ by about 11 % (one standard deviation), so agreement shows that a number is plausible, not which code produced it.
+
+## Privacy
+The calculation runs on the computer that serves the page. The flight, the personal data and the results are not saved and not sent anywhere; the page forbids the browser to connect to any other computer. The calculator downloads public space weather in whole days or months from the Neutron Monitor Database, GFZ Potsdam and the United States National Oceanic and Atmospheric Administration. These services see the internet address of the computer and the days asked for. The downloads are kept in `cache/`.
+
 ## The model
 The effective dose of a flight is the integral over time of the dose rate from galactic cosmic rays and from solar protons.
 
@@ -27,6 +32,8 @@ The effective dose of a flight is the integral over time of the dose rate from g
 Satellite and Oulu data of the event of 11 November 2025 predict the increase of the other neutron monitors near sea level within a factor of 0.8 to 1.6 at cutoffs below 2 GV and 1.2 to 2.5 between 2 and 3 GV (`studies/checkStormAgainstMonitors.py`). Above 3 GV the prediction is too high, by a factor of 4 at 3.3 GV and more at 6 GV, where the solar dose is small. The directions of arrival are taken as isotropic, and the doses are hourly means, so the first minutes of an event can be stronger than given here.
 
 On days with a ground-level event, solar particles also raise the count rate of the monitors, which would look like a quiet Sun. The solar activity of those days is therefore at least the interpolation between the days around the event.
+
+**Other codes.** CARI-7A, the code of the United States Federal Aviation Administration, is run through OpenCARI for the same path, when its data package is installed (`tools/fetchData.sh --with-cari`). It covers galactic cosmic rays outside the aircraft, so it is listed next to the result of PARMA without the aircraft. It is also given with the older effective dose of ICRP Publication 60, which weights protons more. For the 23 airport pairs of EURADOS Report 2012-03 the published medians are shown as well; they belong to the routes and dates of that report and use the older definition.
 
 **Assumed paths.** Without waypoints, the path is the great circle between the airports with a typical long-haul climb, cruise steps and descent. Airlines often fly longer and different routes, so a flown path is better. The cruise levels are placeholders, and short-haul flights should give `--level` and `--duration`.
 

@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from aircrewdose import Pilot, assumedFlightPath, computeFlightDose, readFlightPath
-from aircrewdose import geomagnetism, neutronMonitor, solarParticleDose, spaceWeather
+from aircrewdose import geomagnetism, neutronMonitor, solarParticleDose, spaceWeather, webPage
 from aircrewdose.airports import findAirport
 from aircrewdose.flightPath import greatCircleDistance, interpolateGreatCircle
 from aircrewdose.galacticDose import cockpitGeometry, galacticDoseRates
@@ -172,3 +172,36 @@ def testGroundLevelEventDoesNotLowerTheActivity():
     """On 11 November 2025 solar particles raised the monitor counts; the activity index must not dip below its neighbours that day."""
     table = spaceWeather.dailyWIndexTable()
     assert table["2025-11-11"] >= min(table["2025-11-10"], table["2025-11-14"])
+
+
+def testOutsideRequestsHideTheFlight(monkeypatch, tmp_path):
+    """Space weather is asked for in whole days or months: two flights on one day, on different routes and hours, send the same requests."""
+    monkeypatch.setattr(spaceWeather, "cacheFolder", tmp_path)
+
+    def requestsOf(hour):
+        sent = []
+
+        def recordRequest(address, parameters=None):
+            sent.append((address, tuple(sorted((parameters or {}).items()))))
+            raise spaceWeather.SpaceWeatherError("offline")
+        monkeypatch.setattr(spaceWeather, "download", recordRequest)
+        moment = datetime(2024, 3, 5, hour, 17, tzinfo=timezone.utc)
+        for call in (lambda: spaceWeather.kpIndices([moment]), lambda: spaceWeather.ouluCounts(moment, moment)):
+            with pytest.raises(spaceWeather.SpaceWeatherError):
+                call()
+        return sent
+    assert requestsOf(3) == requestsOf(19) and len(requestsOf(3)) == 2
+
+
+def testPageStaysLocal():
+    """The page loads nothing from elsewhere, and its policy forbids connections to other computers."""
+    page = webPage.pageFile.read_text()
+    assert "https://" not in page and "http://" not in page.replace("http://www.w3.org/2000/svg", "")
+    assert "default-src 'none'" in webPage.securityPolicy and "connect-src 'self'" in webPage.securityPolicy
+
+
+def testProfileSplitsTheDoseByParticle():
+    """The dose rates by particle add up to the galactic dose rate, and their integrals to the doses by particle."""
+    dose = computeFlightDose(assumedFlightPath("MAD", "JFK", departureTime), wIndex=70.0, kpIndex=0.0, useLiveProtons=False, withComparisons=False)
+    parts = dose.profile[[f"{name}DoseRate" for name in dose.speciesDoses]].sum(axis=1)
+    assert np.allclose(parts, dose.profile["galacticDoseRate"]) and sum(dose.speciesDoses.values()) == pytest.approx(dose.galacticDose)

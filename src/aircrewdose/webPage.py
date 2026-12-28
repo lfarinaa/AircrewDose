@@ -1,5 +1,7 @@
 """The calculator as a web page served on this computer only (address 127.0.0.1)."""
+import html
 import json
+import re
 import tempfile
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -8,11 +10,39 @@ from pathlib import Path
 from .calculator import computeFlightDose
 from .flightPath import assumedFlightPath, readFlightPath
 from .galacticDose import defaultAircraftMass
+from .paths import repositoryFolder
 from .pilot import Pilot
 from .report import resultDictionary
 
 pageFile = Path(__file__).with_name("webPage.html")
+manualFile = repositoryFolder / "docs" / "MANUAL.md"
+# The browser refuses any connection of the page to another computer (Content Security Policy)
+securityPolicy = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+localNames = ("127.0.0.1", "localhost")  # names under which the page may be asked for, so that no other web site can reach it
 largestRequest = 5_000_000  # bytes, room for a path with one point per second
+
+
+def manualPage():
+    """The manual (docs/MANUAL.md) as a web page: headings, tables, lists, bold text, code and paragraphs. Links to other files are shown as text."""
+    lines, inTable, inList = [], False, False
+    for line in manualFile.read_text().splitlines():
+        text = html.escape(line, quote=False)
+        text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", re.sub(r"`(.+?)`", r"<code>\1</code>", re.sub(r"\[(.+?)\]\(.+?\)", r"\1", text)))
+        isRow, isItem = text.startswith("|"), text.startswith("- ")
+        lines += ["<table>"] * (isRow and not inTable) + ["</table>"] * (inTable and not isRow) + ["<ul>"] * (isItem and not inList) + ["</ul>"] * (inList and not isItem)
+        inTable, inList = isRow, isItem
+        if isRow:
+            if not set(text) <= set("|- "):
+                lines.append("<tr>" + "".join(f"<td>{cell.strip()}</td>" for cell in text.strip("|").split("|")) + "</tr>")
+        elif isItem:
+            lines.append(f"<li>{text[2:]}</li>")
+        elif text.startswith("#"):
+            level = len(text) - len(text.lstrip("#"))
+            lines.append(f"<h{level}>{text.lstrip('# ')}</h{level}>")
+        elif text:
+            lines.append(f"<p>{text}</p>")
+    style = "body{font:16px/1.55 system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 16px;color-scheme:light dark}td{border:1px solid #8886;padding:5px 9px}table{border-collapse:collapse}"
+    return f'<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Manual</title><style>{style}</style><p><a href="/">Back to the calculator</a></p>' + "\n".join(lines)
 
 
 def doseFromRequest(request):
@@ -38,20 +68,31 @@ class CalculatorHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", contentType + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy", securityPolicy)
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
+    def isLocal(self):
+        """Whether the request names this computer as its host."""
+        return self.headers.get("Host", "").rsplit(":", 1)[0] in localNames
+
     def do_GET(self):
-        """Serves the page."""
-        if self.path == "/":
+        """Serves the page and the manual."""
+        if not self.isLocal():
+            self.sendContent(403, "text/plain", "Only available on this computer")
+        elif self.path == "/":
             self.sendContent(200, "text/html", pageFile.read_text())
+        elif self.path == "/manual":
+            self.sendContent(200, "text/html", manualPage())
         else:
             self.sendContent(404, "text/plain", "Not found")
 
     def do_POST(self):
         """Computes one flight; problems with the input or the data sources are returned as a message."""
         length = int(self.headers.get("Content-Length", 0))
-        if self.path != "/dose" or length > largestRequest or self.headers.get("Content-Type") != "application/json":
+        if not self.isLocal() or self.path != "/dose" or length > largestRequest or self.headers.get("Content-Type") != "application/json":
             self.sendContent(400, "text/plain", "Bad request")
             return
         try:

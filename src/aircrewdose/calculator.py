@@ -8,6 +8,7 @@ import pandas as pd
 from .galacticDose import cockpitGeometry, defaultAircraftMass, freeAirGeometry, galacticDoseRates, speciesNames
 from .geomagnetism import quietCutoffRigidity, stormCutoffRigidity
 from .pilot import Pilot
+from .standardCodes import otherCodeDoses
 from .solarParticleDose import eventHours, hourlySpectra, solarDoseRate
 from .spaceWeather import (SolarActivity, SpaceWeatherError, archivedProtons, goesArchiveStart, goesProtons, kpIndices,
                            meanWIndex, ouluCounts, ouluSurveyCountRate, solarActivity, solarCycleYears, solarMaximumYears, solarMinimumYears)
@@ -22,7 +23,8 @@ class FlightDose:
     """Result for one flight. galacticDose and solarDose are effective doses (µSv; solarDose is None when no satellite data cover the
     flight), ambientDose the galactic ambient dose equivalent H*(10) (µSv), and profile a table with one row per time step. The table
     holds the time, position, altitude (feet), cutoff rigidity (GV), Kp and dose rates (µSv/h). solarCycleDoses holds the galactic dose (µSv) of the same path at
-    the mean activity of solar minima, of two whole cycles and of solar maxima, in a quiet geomagnetic field."""
+    the mean activity of solar minima, of two whole cycles and of solar maxima, in a quiet geomagnetic field, and standardCodes the predictions of other codes (standardCodes.py). The columns
+    neutronsDoseRate and so on of the profile split the galactic dose rate by particle."""
     galacticDose: float
     solarDose: float | None
     ambientDose: float
@@ -31,7 +33,8 @@ class FlightDose:
     profile: pd.DataFrame
     pathDescription: str
     pilot: Pilot
-    solarCycleDoses: dict
+    solarCycleDoses: dict | None
+    standardCodes: list | None
     notes: list = field(default_factory=list)
 
     @property
@@ -58,11 +61,12 @@ def integrateOverFlight(doseRate, elapsedTime):
     return float(np.trapezoid(doseRate, np.asarray(elapsedTime) / 60.0))
 
 
-def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIndex=None, kpIndex=None, useLiveProtons=True):
+def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIndex=None, kpIndex=None, useLiveProtons=True, withComparisons=True):
     """Computes the dose of a flight.
 
     path is a FlightPath and aircraftMass the mass of the aircraft (tonnes; None for free air, as in code comparisons). wIndex (MV)
-    and kpIndex (0 to 9) replace the space weather data, and useLiveProtons switches the solar particle calculation. A source that
+    and kpIndex (0 to 9) replace the space weather data, and useLiveProtons switches the solar particle calculation.
+    withComparisons=False leaves out the doses over the solar cycle and of the standard codes, to save time. A source that
     cannot be read leaves a note in the result instead of a silent assumption; without solar activity there is no result."""
     notes = []
     sampleTimes = path.sampleTimes
@@ -92,13 +96,14 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
         notes.append("The solar particle dose is only known to a factor of about 2, more than the uncertainty given for the galactic part.")
     profile = pd.DataFrame({"time": sampleTimes, "elapsedTime": path.elapsedTime, "latitude": path.latitude, "longitude": path.longitude,
                             "altitude": path.altitude, "cutoffRigidity": cutoffRigidity, "kpIndex": kpValues,
-                            "galacticDoseRate": doseRates["effectiveDose"], "solarDoseRate": np.nan if solarRates is None else solarRates})
+                            "galacticDoseRate": doseRates["effectiveDose"], **{f"{name}DoseRate": doseRates[name] for name in speciesNames}, "solarDoseRate": np.nan if solarRates is None else solarRates})
     return FlightDose(galacticDose=integrateOverFlight(doseRates["effectiveDose"], path.elapsedTime),
                       solarDose=None if solarRates is None else integrateOverFlight(solarRates, path.elapsedTime),
                       ambientDose=integrateOverFlight(doseRates["ambientDose"], path.elapsedTime),
                       speciesDoses={name: integrateOverFlight(doseRates[name], path.elapsedTime) for name in speciesNames},
                       solarActivity=activity, profile=profile, pathDescription=path.description, pilot=pilot,
-                      solarCycleDoses=cycleDoses(path, quietCutoff, geometry), notes=notes)
+                      solarCycleDoses=cycleDoses(path, quietCutoff, geometry) if withComparisons else None,
+                      standardCodes=standardCodeDoses(path, activity.wIndex, cutoffRigidity) if withComparisons else None, notes=notes)
 
 
 coarseStep = 4  # every fourth point of the path (8 minutes) is enough for the comparison doses, tests/test_models.py
@@ -111,6 +116,16 @@ def quietFieldDoses(path, quietCutoff, geometry, wIndices):
     count = len(wIndices)
     rates = galacticDoseRates(np.repeat(wIndices, len(points)), np.tile(quietCutoff[points], count), np.tile(path.altitude[points], count), geometry)
     return [integrateOverFlight(rate, path.elapsedTime[points]) for rate in rates["effectiveDose"].to_numpy().reshape(count, len(points))]
+
+
+def standardCodeDoses(path, wIndex, cutoffRigidity):
+    """Predictions of standard codes for a path (list of dictionaries, see standardCodes.py), preceded by the galactic dose of this
+    calculator without the shielding of the aircraft, which the other codes do not include. wIndex is in MV and cutoffRigidity in GV."""
+    points = np.unique(np.append(np.arange(0, len(path.elapsedTime), coarseStep), len(path.elapsedTime) - 1))
+    rates = galacticDoseRates(wIndex, cutoffRigidity[points], path.altitude[points], freeAirGeometry)
+    own = {"name": "This calculator (PARMA 4), outside the aircraft", "effectiveDose": integrateOverFlight(rates["effectiveDose"], path.elapsedTime[points]),
+           "ambientDose": integrateOverFlight(rates["ambientDose"], path.elapsedTime[points]), "note": "Galactic part only, on the same basis as the codes below."}
+    return [own, *otherCodeDoses(path)]
 
 
 def cycleDoses(path, quietCutoff, geometry):

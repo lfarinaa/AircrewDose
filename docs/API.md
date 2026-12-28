@@ -36,7 +36,8 @@ The dose of a flight: path, space weather and dose models put together.
 Result for one flight. galacticDose and solarDose are effective doses (µSv; solarDose is None when no satellite data cover the
 flight), ambientDose the galactic ambient dose equivalent H*(10) (µSv), and profile a table with one row per time step. The table
 holds the time, position, altitude (feet), cutoff rigidity (GV), Kp and dose rates (µSv/h). solarCycleDoses holds the galactic dose (µSv) of the same path at
-the mean activity of solar minima, of two whole cycles and of solar maxima, in a quiet geomagnetic field.
+the mean activity of solar minima, of two whole cycles and of solar maxima, in a quiet geomagnetic field, and standardCodes the predictions of other codes (standardCodes.py). The columns
+neutronsDoseRate and so on of the profile split the galactic dose rate by particle.
 
 #### `FlightDose.effectiveDose(self)`
 
@@ -55,18 +56,24 @@ the sex is not given.
 
 Dose (µSv) from dose rates (µSv/h) at elapsed times (minutes), with the trapezoidal rule.
 
-### `computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIndex=None, kpIndex=None, useLiveProtons=True)`
+### `computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIndex=None, kpIndex=None, useLiveProtons=True, withComparisons=True)`
 
 Computes the dose of a flight.
 
 path is a FlightPath and aircraftMass the mass of the aircraft (tonnes; None for free air, as in code comparisons). wIndex (MV)
-and kpIndex (0 to 9) replace the space weather data, and useLiveProtons switches the solar particle calculation. A source that
+and kpIndex (0 to 9) replace the space weather data, and useLiveProtons switches the solar particle calculation.
+withComparisons=False leaves out the doses over the solar cycle and of the standard codes, to save time. A source that
 cannot be read leaves a note in the result instead of a silent assumption; without solar activity there is no result.
 
 ### `quietFieldDoses(path, quietCutoff, geometry, wIndices)`
 
 Galactic doses (µSv) of a path in a quiet geomagnetic field at several values of the W-index (MV); quietCutoff is in GV. Computed at
 every coarseStep-th point of the path, to save time.
+
+### `standardCodeDoses(path, wIndex, cutoffRigidity)`
+
+Predictions of standard codes for a path (list of dictionaries, see standardCodes.py), preceded by the galactic dose of this
+calculator without the shielding of the aircraft, which the other codes do not include. wIndex is in MV and cutoffRigidity in GV.
 
 ### `cycleDoses(path, quietCutoff, geometry)`
 
@@ -400,7 +407,8 @@ Downloads one address and returns its text; raises SpaceWeatherError when it can
 ### `ouluCounts(start, end, resolution=60)`
 
 Count rates of the Oulu neutron monitor (pandas Series, counts/s, indexed by the start of each interval in Coordinated
-Universal Time) between two datetimes, averaged over resolution minutes. Periods that ended over 60 days ago are cached.
+Universal Time) between two datetimes, averaged over resolution minutes. Periods that ended over 60 days ago are cached. Whole days are
+requested, so that the service does not learn the time of a flight.
 
 ### `ouluSurveyCountRate()`
 
@@ -430,6 +438,11 @@ Solar activity index wIndex (MV) of a flight, and a sentence that names its sour
 Solar activity for a flight at the given time (Coordinated Universal Time): PARMA's own daily value where its table has one,
 else the Oulu neutron monitor over the 24 hours around the flight (a full day, to average out the daily variation), or, for
 flights later than the data, over the last solar rotation.
+
+### `monthlyKp(year, month)`
+
+Kp of one month (Series indexed by the start of the 3-hour intervals), from GFZ Potsdam. A whole month is requested, so that the
+service does not learn the time of a flight. Months that ended over 60 days ago are cached.
 
 ### `kpIndices(times)`
 
@@ -462,9 +475,43 @@ archive are left out; an archive that cannot be read raises SpaceWeatherError.
 
 Mean of PARMA's daily W-index (MV) over the days of the given years.
 
+## `src/aircrewdose/standardCodes.py`
+
+Predictions of standard aircrew dose codes for the same flight, computed on this computer.
+
+  - CARI-7A, the code of the United States Federal Aviation Administration, through OpenCARI (key opencari2026), an independent
+    implementation that agrees with the original program within 0.01 % at single points. It needs the data package of the FAA
+    (tools/fetchData.sh --with-cari).
+  - The median of the codes compared by the European Radiation Dosimetry Group (EURADOS Report 2012-03, key bottollier2012), for the
+    airport pairs of that report.
+Other codes, such as AVIDOS, EPCARD.Net and SIEVERT, only run as services of their operators, which would mean sending them the flight.
+
+### `cariEngine()`
+
+The CARI-7A engine, or None when its data package is not installed. Loading takes some seconds.
+
+### `cariDose(path)`
+
+CARI-7A doses of a path (list of dictionaries with name, effectiveDose and ambientDose in µSv, and a note), empty without the
+package. Galactic cosmic rays only, outside the aircraft; the effective dose follows ICRP Publication 103, and in the second entry
+ICRP Publication 60.
+
+### `euradosMedian(path)`
+
+Median dose of the codes in EURADOS Report 2012-03 for the same airport pair and direction, at solar minimum and maximum (a list
+of two dictionaries like cariDose), or an empty list.
+
+### `otherCodeDoses(path)`
+
+Predictions of all available codes for a path (list of dictionaries with name, effectiveDose, ambientDose and note).
+
 ## `src/aircrewdose/webPage.py`
 
 The calculator as a web page served on this computer only (address 127.0.0.1).
+
+### `manualPage()`
+
+The manual (docs/MANUAL.md) as a web page: headings, tables, lists, bold text, code and paragraphs. Links to other files are shown as text.
 
 ### `doseFromRequest(request)`
 
@@ -478,9 +525,13 @@ Serves the page (GET /) and the calculation (POST /dose, JSON in and out).
 
 Sends one response; content is a string.
 
+#### `CalculatorHandler.isLocal(self)`
+
+Whether the request names this computer as its host.
+
 #### `CalculatorHandler.do_GET(self)`
 
-Serves the page.
+Serves the page and the manual.
 
 #### `CalculatorHandler.do_POST(self)`
 
