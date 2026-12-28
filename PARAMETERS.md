@@ -10,7 +10,7 @@
 | Storm correction | R (1 - 0.54 exp(-R/2.9)) | `geomagnetism.py` | Adams, Letaw and Smart 1983, eq. 2 |
 | Event detection threshold | 5 standard deviations | `solarParticleDose.py` | Placeholder |
 | Range of spectral indices | 1.5 to 15 | `solarParticleDose.py` | Placeholder |
-| Sex factors | 5.72, 5.20 and 5.46 µSv/h | `pilot.py` | Roy, Sarkar and Lee 2021 |
+| Weighted dose rate of the female and male bodies | 4.106 and 4.044 µSv/h | `pilot.py` | Geant4 simulations of `bodySize/`, compared with published values in the manual |
 | Climb, descent, speed | 20 min, 25 min, 850 km/h | `flightPath.py` | medians of the 23 flights in EURADOS Report 2012-03 |
 | Cruise levels | 300 to 370 | `flightPath.py` | Placeholder |
 | Model uncertainty | 11 % | `calculator.py` | EURADOS Report 2012-03, section 4 |

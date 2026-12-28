@@ -8,4 +8,4 @@
 - Add a neutron monitor at middle latitude, to measure the solar spectrum at cutoffs above 3 GV.
 - Include the direction of arrival of solar particles (AniMAIRE).
 - Estimate the uncertainty of the solar particle dose.
-- Find a further source for the ratio of female to male doses. The published ratio in use is 1.10, and the simulations of `bodySize/` give 1.02 ± 0.01.
+- Repeat the comparison of the female and the male dose with bodies that are not based on ICRP Publication 110.

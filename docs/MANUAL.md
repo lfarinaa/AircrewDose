@@ -54,7 +54,11 @@ On days with a ground-level event, solar particles also raise the count rate of 
 ## The person
 The effective dose is defined for a reference person, and it is the quantity of the legal limits. The calculator therefore never changes it with personal data.
 
-- **Sex** gives a second number. Roy, Sarkar and Lee (2021) found 5.72 µSv/h in a female and 5.20 µSv/h in a male reference body at 10 km, 5 % above and below the mean. This is one simulation at one location.
+- **Sex** gives a second number. The Geant4 simulations of `bodySize/` give a dose 1.5 ± 1.1 % higher in the female than in the male reference body, so the calculator adds or subtracts 0.8 % from the effective dose. The breast adds 0.3 ± 0.6 % of the total to this difference; its tissue weight applies to both sexes. Published values of the female excess are
+  - 0.3 % for neutrons and 0.7 % for photons, from the organ doses of ICRP Publication 116 in the cockpit spectrum of PARMA,
+  - 2.6 ± 1.0 % on the surface of Mars (Ralha et al. 2024, https://arxiv.org/abs/2409.02001),
+  - 2.2 % for the absorbed dose of the whole body in the International Space Station (Chesal et al. 2023, https://arxiv.org/abs/2303.05564), with bodies of another type,
+  - 10 % at 10 km (Roy, Sarkar and Lee 2021, https://arxiv.org/abs/2112.07911), with bodies of a third type and a field that depends on the direction. The reason for this larger value is not known.
 - **Pregnancy** shows the dose as a share of the 1 mSv limit for the unborn child.
 - **Height and weight** also change only the second number. Their effect was simulated with Geant4 (`bodySize/`): the ICRP reference bodies, made taller, shorter, wider, or with fat or muscle under the skin, in the cockpit spectrum of PARMA. The dose follows the weight over the height, relative to the reference body, to a small negative power. The effect is only a few percent, because extra tissue shields the organs but also produces secondary particles. Height and weight do not distinguish fat from a larger frame. For a heavier person the calculator uses the middle of the two effects, and their difference is part of the uncertainty.
 - **5 kg more fat or muscle** shows the change for tissue added under the skin at the same height, scaled down from simulated bodies that gain 25 to 50 kg. A drop-down list splits the change by the particle that enters the body. The dose varies as (m / m_ref)^q at a given height, where

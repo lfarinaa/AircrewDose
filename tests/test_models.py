@@ -132,7 +132,7 @@ def testFlightDoseAndPilot():
     path = assumedFlightPath("MAD", "JFK", departureTime)
     dose = computeFlightDose(path, Pilot("female"), wIndex=80.0, kpIndex=1.0, useLiveProtons=False)
     assert sum(dose.speciesDoses.values()) == pytest.approx(dose.galacticDose)
-    assert 10 < dose.effectiveDose < 60 and dose.personalDose == pytest.approx(dose.effectiveDose * 5.72 / 5.46)
+    assert 10 < dose.effectiveDose < 60 and dose.personalDose == pytest.approx(dose.effectiveDose * 4.106 / 4.075)
     assert dose.solarDose is None
     with pytest.raises(ValueError):
         Pilot("unknown")

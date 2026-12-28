@@ -7,9 +7,10 @@ import pandas as pd
 
 from .paths import repositoryFolder
 
-# Total weighted equivalent dose rates at 10 km for the female and male reference bodies, and their mean, the effective dose rate
-# (µSv/h; Roy, Sarkar and Lee 2021, https://arxiv.org/abs/2112.07911, abstract).
-femaleDoseRate, maleDoseRate, sexAveragedDoseRate = 5.72, 5.20, 5.46
+# Weighted dose rates of the female and male reference bodies of ICRP Publication 110 at 35 000 ft and mid-latitude (µSv/h; Geant4 simulations
+# of bodySize/, 200 000 particles per body, statistical uncertainties 0.027 and 0.036), and their mean, the effective dose rate.
+femaleDoseRate, maleDoseRate = 4.106, 4.044
+sexAveragedDoseRate = (femaleDoseRate + maleDoseRate) / 2
 sexFactors = {"female": femaleDoseRate / sexAveragedDoseRate, "male": maleDoseRate / sexAveragedDoseRate}
 referenceSizes = {"female": (163.0, 60.0), "male": (176.0, 73.0)}  # height (cm) and mass (kg), ICRP Publication 110
 simulatedSizeRange = (0.79, 1.83)  # mass over height relative to the reference body, extremes of the simulated female and male bodies
