@@ -25,6 +25,7 @@
 | Size exponents | `data/bodySizeFactors.csv` | `pilot.py` | `bodySize/fitBodySize.py` |
 | Reference heights and weights | 163 cm, 60 kg; 176 cm, 73 kg | `pilot.py` | ICRP Publication 110 |
 | Possible heights and weights | 120 to 230 cm, 30 to 250 kg | `pilot.py` | Placeholder |
+| Waits before a busy service is asked again | 3, 10 and 30 s, at most 60 s | `spaceWeather.py` | Placeholder |
 | Distance to match a published flight | 50 km | `standardCodes.py` | Placeholder |
 | Daily variation above which hourly CARI-7A factors are kept | 0.05 | `website/buildModels.py` | Placeholder |
 | Days of protons and of Kp read again at each update | 4 and 100 | `website/updateWeather.py` | Placeholder |

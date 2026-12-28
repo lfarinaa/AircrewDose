@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from io import BytesIO, StringIO
 from threading import Lock
+from time import sleep
 
 import h5py
 import numpy as np
@@ -25,6 +26,7 @@ goesArchiveAddress = "https://data.ngdc.noaa.gov/platforms/solar-space-observing
 goesArchiveStart = datetime(2025, 4, 7, tzinfo=timezone.utc)  # GOES-19 became the primary satellite, https://www.swpc.noaa.gov
 requestHeaders = {"User-Agent": "Mozilla/5.0 (aircrewdose)"}  # NMDB refuses the default agent of the requests library
 requestTimeout = 60  # s
+retryWaits, longestWait = (3, 10, 30), 60  # Placeholder: seconds before a busy service is asked again, and the longest wait that is accepted
 
 ouluLatitude, ouluLongitude = 65.05, 25.47  # degrees, https://cosmicrays.oulu.fi/
 moistGroundGeometry = 0.15  # water fraction of the ground, the value the PARMA Readme.txt recommends when it is unknown
@@ -43,14 +45,25 @@ class MissingDayError(SpaceWeatherError):
     """The GOES archive has no file for a day."""
 
 
-def download(address, parameters=None):
-    """Downloads one address and returns its text; raises SpaceWeatherError when it cannot be read."""
+def request(address, parameters=None):
+    """Downloads one address and returns the response of requests. A service that is busy (status 429 or 503) is asked again after the time it names, or
+    after the times of retryWaits. Raises SpaceWeatherError when the address cannot be read."""
     try:
-        response = requests.get(address, params=parameters, headers=requestHeaders, timeout=requestTimeout)
+        for wait in (*retryWaits, None):
+            response = requests.get(address, params=parameters, headers=requestHeaders, timeout=requestTimeout)
+            if response.status_code not in (429, 503) or wait is None:
+                break
+            named = response.headers.get("Retry-After", "")
+            sleep(min(int(named), longestWait) if named.isdigit() else wait)
         response.raise_for_status()
     except requests.RequestException as problem:
         raise SpaceWeatherError(f"Cannot read {address}: {problem}") from problem
-    return response.text
+    return response
+
+
+def download(address, parameters=None):
+    """Text of one address (see request)."""
+    return request(address, parameters).text
 
 
 def ouluCounts(start, end, resolution=60):
@@ -224,11 +237,7 @@ def archivedProtonDay(day):
     versions = re.findall(rf"sci_sgps-l2-avg5m_g19_d{day:%Y%m%d}_v[\d-]+\.nc", archiveListing(folder))
     if not versions:
         raise MissingDayError(f"The GOES archive has no protons for {day:%Y-%m-%d}")
-    try:
-        response = requests.get(folder + max(versions), headers=requestHeaders, timeout=requestTimeout)
-        response.raise_for_status()
-    except requests.RequestException as problem:
-        raise SpaceWeatherError(f"Cannot read the GOES archive: {problem}") from problem
+    response = request(folder + max(versions))
     with h5py.File(BytesIO(response.content)) as archive:
         seconds = archive["time"][...]
         differential = np.where(archive["AvgDiffProtonFlux"][...] >= 0, archive["AvgDiffProtonFlux"][...], np.nan) * 1000.0  # per keV to per MeV
@@ -260,7 +269,7 @@ def archivedProtons(start, end):
         except MissingDayError:
             return None
 
-    with ThreadPoolExecutor(6) as executor:
+    with ThreadPoolExecutor(3) as executor:  # few at a time, because the archive refuses many requests at once
         tables = [table for table in executor.map(readDay, days) if table is not None]
     if not tables:
         raise SpaceWeatherError(f"The GOES archive has no protons between {start:%Y-%m-%d} and {end:%Y-%m-%d}")

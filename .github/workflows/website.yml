@@ -26,8 +26,8 @@ jobs:
       - run: pip install .
       - uses: actions/configure-pages@v6
         id: pages
-      # the published record is extended; without one the whole record is built, which takes some minutes
-      - run: curl -sSf -o website/site/data/weather.json "${{ steps.pages.outputs.base_url }}/data/weather.json" || rm -f website/site/data/weather.json
+      # the published record is extended; without one, the record of the repository, because the archive refuses hundreds of requests at once
+      - run: curl -sSf -o website/site/data/weather.json "${{ steps.pages.outputs.base_url }}/data/weather.json" || cp website/startingWeather.json website/site/data/weather.json
       - run: python website/updateWeather.py
       - run: python website/buildSite.py
       - uses: actions/upload-pages-artifact@v5

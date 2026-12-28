@@ -90,7 +90,8 @@ def protonRecord(previous, now):
     start = pd.Timestamp(weather.goesArchiveStart)
     states, spectra, firstDay = "", {}, start
     if previous:
-        firstDay = max(start, now.floor("D") - pd.Timedelta(days=refreshedDays))
+        recordEnd = start + len(previous["protonHours"]) * hour
+        firstDay = max(start, min(recordEnd.floor("D"), now.floor("D") - pd.Timedelta(days=refreshedDays)))  # an old record is extended from its end, without a gap
         states = previous["protonHours"][:int((firstDay - start) / hour)].ljust(int((firstDay - start) / hour), "0")
         spectra = {time: values for time, values in previous["spectra"].items() if pd.Timestamp(time, tz="UTC") < firstDay}
     assessed = protonDays(list(pd.date_range(firstDay, now.floor("D"), freq="D")), now)
