@@ -18,12 +18,12 @@ from aircrewdose import assumedFlightPath  # noqa: E402
 from aircrewdose.calculator import quietFieldDoses  # noqa: E402
 from aircrewdose.galacticDose import cockpitGeometry, defaultAircraftMass  # noqa: E402
 from aircrewdose.geomagnetism import quietCutoffRigidity  # noqa: E402
-from aircrewdose.plotStyle import bodyKindStyles, galacticStyle, solarStyle  # noqa: E402
+from aircrewdose.plotStyle import bodyKindStyles, figureSettings, galacticStyle, solarStyle  # noqa: E402
 from aircrewdose.spaceWeather import dailyWIndexTable  # noqa: E402
 
 figureFolder = repositoryFolder / "docs" / "figures"
 shownRoute = ("LHR", "JFK")
-plt.rcParams.update({"font.size": 11, "axes.spines.top": False, "axes.spines.right": False, "figure.dpi": 130})
+plt.rcParams.update(figureSettings)
 
 
 def drawSolarCycle():
@@ -41,7 +41,8 @@ def drawSolarCycle():
         axes.annotate(f"{label}: {levels[level]:.1f} µSv", (1.01, levels[level]), xycoords=("axes fraction", "data"), va="center", fontsize=9)
     axes.annotate("19 to 21 January 2026", (pd.Timestamp("2026-01-20"), np.interp(wIndexSeries["2026-01-20"], wIndexGrid, doseGrid)), xytext=(-150, -2),
                   textcoords="offset points", fontsize=9, arrowprops={"arrowstyle": "-", "linewidth": 0.8})
-    axes.set(ylabel="Galactic effective dose (µSv)", title="One London to New York flight, by day of departure", ylim=(0, 32))
+    axes.set(ylabel="Galactic effective dose (µSv)", xlabel="Day of departure", ylim=(0, 32), xlim=(wIndexSeries.index[0], wIndexSeries.index[-1]))
+    axes.text(0.02, 0.05, "London to New York", transform=axes.transAxes, fontweight="bold")
     figure.savefig(figureFolder / "solarCycle.png", bbox_inches="tight")
 
 
@@ -51,16 +52,22 @@ def drawStorms():
     average = pd.read_csv(studyFolder / "solarCycle.csv").query("route == 'LHR-JFK' and level == 'reference'")["galacticDose"].item()
     figure, allAxes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
     for axes, (storm, table) in zip(allAxes, doses.groupby("storm", sort=False)):
-        axes.bar(table["takeOff"], table["galacticDose"], width=0.105, label="galactic cosmic rays", **galacticStyle)
-        axes.bar(table["takeOff"], table["solarDose"], bottom=table["galacticDose"], width=0.105, label="solar particles", **solarStyle)
-        axes.axhline(average, color="black", linestyle="--", linewidth=0.8)
+        halfStep = pd.Timedelta(hours=1.5)  # flights take off every three hours
+        edges = [*(table["takeOff"] - halfStep), table["takeOff"].iloc[-1] + halfStep]
+        total = table["galacticDose"] + table["solarDose"]
+        axes.stairs(table["galacticDose"], edges, fill=True, alpha=0.35, linewidth=0, label="galactic cosmic rays", **galacticStyle)
+        axes.stairs(total, edges, baseline=table["galacticDose"], fill=True, alpha=0.55, linewidth=0, label="solar particles", **solarStyle)
+        axes.stairs(total, edges, baseline=None, color="black", linewidth=1.1, label="total")
+        axes.axhline(average, color="black", linestyle="--", linewidth=0.9, label="two-cycle average")
+        axes.set_xlim(edges[0], edges[-1])
         axes.xaxis.set_major_locator(mdates.DayLocator())
+        axes.xaxis.set_minor_locator(mdates.HourLocator(byhour=(6, 12, 18)))
         axes.xaxis.set_major_formatter(mdates.DateFormatter("%-d %b"))
-        axes.set(title=storm, xlabel="Take-off (UTC)")
-    allAxes[0].set_ylabel("Effective dose, London to New York (µSv)")
-    allAxes[0].annotate("two-cycle average", (0.99, average + 0.5), xycoords=("axes fraction", "data"), ha="right", fontsize=9)
-    allAxes[1].legend(frameon=False, loc="upper right")
-    figure.tight_layout()
+        axes.set_xlabel("Take-off (UTC)")
+        axes.text(0.03, 0.94, storm, transform=axes.transAxes, va="top", fontweight="bold")
+    allAxes[0].set(ylabel="Effective dose, London to New York (µSv)", ylim=(0, 42))
+    allAxes[1].legend(loc="upper right", fontsize=10)
+    figure.tight_layout(w_pad=0.6)
     figure.savefig(figureFolder / "storms.png", bbox_inches="tight")
 
 

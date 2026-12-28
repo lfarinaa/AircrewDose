@@ -9,3 +9,7 @@ galacticStyle = {"color": "tab:blue"}   # dose from galactic cosmic rays
 solarStyle = {"color": "tab:orange"}    # dose from solar particles
 bodyKindStyles = {"frame": {"color": "#4477AA", "marker": "o", "linestyle": "-"}, "fat": {"color": "#EE6677", "marker": "s", "linestyle": "--"},
                   "muscle": {"color": "#228833", "marker": "^", "linestyle": ":"}}  # ways of adding weight to a body
+# Settings of matplotlib for every figure: a full frame with inward major and minor ticks on all sides
+figureSettings = {"font.size": 11, "font.family": "sans-serif", "mathtext.fontset": "stixsans", "figure.dpi": 160, "axes.linewidth": 0.9, "legend.frameon": False,
+                  "xtick.direction": "in", "ytick.direction": "in", "xtick.top": True, "ytick.right": True, "xtick.minor.visible": True, "ytick.minor.visible": True,
+                  "xtick.major.size": 6, "ytick.major.size": 6, "xtick.minor.size": 3, "ytick.minor.size": 3}
