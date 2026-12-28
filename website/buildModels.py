@@ -38,6 +38,7 @@ massReference = (80.0, 2.0, 37000.0)  # condition (MV, GV, feet) at which the ef
 def parmaTable():
     """Logarithm of the free-air dose rates of PARMA (µSv/h), [column][W-index][cutoff][altitude]."""
     def ratesAt(wIndex):
+        """Dose rates (µSv/h) at one W index (MV), [cutoff and altitude flattened][column]."""
         cutoffs, altitudes = (axis.ravel() for axis in np.meshgrid(cutoffAxis, altitudeAxis, indexing="ij"))
         return galacticDoseRates(wIndex, cutoffs, altitudes, freeAirGeometry)[columns].to_numpy()
     with ThreadPoolExecutor(3) as executor:

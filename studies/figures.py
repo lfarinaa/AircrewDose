@@ -18,6 +18,7 @@ from aircrewdose import assumedFlightPath  # noqa: E402
 from aircrewdose.calculator import quietFieldDoses  # noqa: E402
 from aircrewdose.galacticDose import cockpitGeometry, defaultAircraftMass  # noqa: E402
 from aircrewdose.geomagnetism import quietCutoffRigidity  # noqa: E402
+from aircrewdose.pilot import Pilot  # noqa: E402
 from aircrewdose.plotStyle import bodyKindStyles, figureSettings, galacticStyle, solarStyle  # noqa: E402
 from aircrewdose.spaceWeather import dailyWIndexTable  # noqa: E402
 
@@ -71,29 +72,50 @@ def drawStorms():
     figure.savefig(figureFolder / "storms.png", bbox_inches="tight")
 
 
-def drawBodySize():
-    """Dose of the simulated bodies relative to the reference body, against their relative size, with the fitted power laws."""
+def drawSizeCurves(axes):
+    """Draws the dose of the simulated bodies relative to the reference body, against their relative size, with the fitted power laws."""
     import fitBodySize
     from buildBody import referenceBodies
     table = pd.read_csv(repositoryFolder / "bodySize" / "bodyDoses.sizes.csv")
     exponents = pd.read_csv(repositoryFolder / "data" / "bodySizeFactors.csv", index_col="kind")
-    method, kinds = table["method"], fitBodySize.kinds
-    kinds = {kind: methods for kind, methods in kinds.items() if method.isin(methods).any()}
     size = table["mass"] / table["height"] / table["sex"].map(lambda sex: referenceBodies[sex]["mass"] / referenceBodies[sex]["height"])
     labels = {"frame": "whole body scaled", "fat": "fat under the skin", "muscle": "muscle under the skin"}
-    figure, axes = plt.subplots(figsize=(8, 4.5))
-    for kind, methods in kinds.items():
-        style = bodyKindStyles[kind]
+    for kind, methods in fitBodySize.kinds.items():
+        style, isKind = bodyKindStyles[kind], table["method"].isin(methods)
         for sex, face in (("male", style["color"]), ("female", "white")):
-            chosen = method.isin(methods) & (table["sex"] == sex)
-            axes.errorbar(size[chosen], 100 * (table["ratio"][chosen] - 1), 100 * table["ratioUncertainty"][chosen], linestyle="none", marker=style["marker"], color=style["color"],
-                          markerfacecolor=face, capsize=2)
-        sizes = np.linspace(size[method.isin(methods)].min() if kind == "frame" else 1.0, size[method.isin(methods)].max(), 50)
-        axes.plot(sizes, 100 * (sizes ** exponents.loc[kind, "exponent"] - 1), color=style["color"], linestyle=style["linestyle"], label=labels[kind])
-    axes.axhline(0, color="black", linewidth=0.8)
-    axes.set(xlabel="Weight over height, relative to the reference body", ylabel="Change of the dose at 35 000 ft (%)")
-    axes.text(0.02, 0.05, "filled: male, open: female", transform=axes.transAxes, fontsize=10)
-    axes.legend()
+            chosen = isKind & (table["sex"] == sex)
+            axes.errorbar(size[chosen], 100 * (table["ratio"][chosen] - 1), 100 * table["ratioUncertainty"][chosen], linestyle="none", marker=style["marker"], markersize=8,
+                          color=style["color"], markerfacecolor=face, markeredgewidth=1.8, linewidth=1.8, capsize=3)
+        sizes = np.linspace(size[isKind].min() if kind == "frame" else 1.0, size[isKind].max(), 50)
+        axes.plot(sizes, 100 * (sizes ** exponents.loc[kind, "exponent"] - 1), color=style["color"], linestyle=style["linestyle"], linewidth=2.6, label=labels[kind])
+    axes.axhline(0, color="black", linewidth=1.2)
+    axes.set(xlabel="Weight over height, relative to the reference body", ylabel="Change of the dose (%)", ylim=(-8, 7))
+    axes.text(0.03, 0.05, "filled: male, open: female", transform=axes.transAxes, fontsize=10)
+    axes.legend(fontsize=10)
+
+
+def drawParticleChanges(axes):
+    """Draws the change of the dose from each particle that enters a body of 80 kg when it gains 5 kg of fat or of muscle at the same height."""
+    labels = {"neutronsBelow1": "neutrons below 1 MeV", "neutrons1To20": "neutrons 1 to 20 MeV", "neutrons20To200": "neutrons 20 to 200 MeV", "neutronsAbove200": "neutrons above 200 MeV",
+              "neutrons": "all neutrons", "protons": "protons", "electrons": "electrons and positrons", "muons": "muons", "photons": "photons", "all": "all particles"}
+    changes = {row["particle"]: row for row in Pilot(sex="male", height=180, weight=80).particleChanges(5)}  # an example of a body and of a gain in weight
+    positions = np.arange(len(labels))[::-1]
+    for tissue, shift in (("fat", 0.16), ("muscle", -0.16)):
+        style = bodyKindStyles[tissue]
+        change, uncertainty = 100 * np.array([changes[name][tissue] for name in labels]).T
+        axes.errorbar(change, positions + shift, xerr=uncertainty, linestyle="none", marker=style["marker"], markersize=8, color=style["color"], linewidth=2.2, capsize=3, label=f"5 kg more {tissue}")
+    axes.axvline(0, color="black", linewidth=1.2)
+    axes.set_yticks(positions, labels.values())
+    axes.tick_params(axis="y", which="minor", left=False, right=False)
+    axes.set(xlabel="Change of the dose from this particle (%)", ylim=(-0.7, len(labels) - 0.3))
+    axes.legend(fontsize=10, loc="lower right")
+
+
+def drawBodySize():
+    """Dose against body size, and its change with more fat or muscle for each particle, at 35 000 ft and middle latitudes."""
+    figure, (sizeAxes, particleAxes) = plt.subplots(1, 2, figsize=(13, 5), layout="constrained")
+    drawSizeCurves(sizeAxes)
+    drawParticleChanges(particleAxes)
     figure.savefig(figureFolder / "bodySize.png", bbox_inches="tight")
 
 

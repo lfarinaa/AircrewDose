@@ -12,8 +12,8 @@ speciesStyles = {"neutrons": {"color": "#1F4E79", "linestyle": '-'},
                  "photons": {"color": "#5E4B8B", "linestyle": (0, (2.5, 3))}}
 galacticStyle = {"color": "#1F4E79"}   # dose from galactic cosmic rays
 solarStyle = {"color": "#B85C00"}    # dose from solar particles
-bodyKindStyles = {"frame": {"color": "#4477AA", "marker": "o", "linestyle": "-"}, "fat": {"color": "#EE6677", "marker": "s", "linestyle": "--"},
-                  "muscle": {"color": "#228833", "marker": "^", "linestyle": ":"}}  # ways of adding weight to a body
+bodyKindStyles = {"frame": {"color": "#5A5A5A", "marker": "o", "linestyle": "-"}, "fat": {"color": "#8C4A6B", "marker": "s", "linestyle": "--"},
+                  "muscle": {"color": "#2F7373", "marker": "^", "linestyle": ":"}}  # ways of adding weight to a body
 # Settings of matplotlib for every figure: a full frame with inward major and minor ticks on all sides
 figureSettings = {"font.size": 11, "font.family": "sans-serif", "mathtext.fontset": "stixsans", "figure.dpi": 160, "axes.linewidth": 0.9, "legend.frameon": False,
                   "xtick.direction": "in", "ytick.direction": "in", "xtick.top": True, "ytick.right": True, "xtick.minor.visible": True, "ytick.minor.visible": True,

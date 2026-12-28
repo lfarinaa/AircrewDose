@@ -57,7 +57,20 @@ The effective dose is defined for a reference person, and it is the quantity of 
 - **Sex** gives a second number. Roy, Sarkar and Lee (2021) found 5.72 µSv/h in a female and 5.20 µSv/h in a male reference body at 10 km, 5 % above and below the mean. This is one simulation at one location.
 - **Pregnancy** shows the dose as a share of the 1 mSv limit for the unborn child.
 - **Height and weight** also change only the second number. Their effect was simulated with Geant4 (`bodySize/`): the ICRP reference bodies, made taller, shorter, wider, or with fat or muscle under the skin, in the cockpit spectrum of PARMA. The dose follows the weight over the height, relative to the reference body, to a small negative power. The effect is only a few percent, because extra tissue shields the organs but also produces secondary particles. Height and weight do not distinguish fat from a larger frame. For a heavier person the calculator uses the middle of the two effects, and their difference is part of the uncertainty.
-- **5 kg more fat or muscle** shows the change for tissue added under the skin at the same height, scaled down from simulated bodies that gain 25 to 50 kg. A drop-down list splits the change by the particle that enters the body.
+- **5 kg more fat or muscle** shows the change for tissue added under the skin at the same height, scaled down from simulated bodies that gain 25 to 50 kg. A drop-down list splits the change by the particle that enters the body. The dose varies as (m / m_ref)^q at a given height, where
+  - m is the weight of the body (kg) and m_ref that of the reference body,
+  - q is the size exponent (dimensionless), fitted as -0.094 ± 0.016 for fat, -0.060 ± 0.022 for muscle and -0.015 ± 0.012 for a body scaled as a whole. The difference between fat and muscle is within the uncertainties.
+
+The effect of extra tissue depends on the energy of the neutrons that enter the body. The table gives the change of the dose from each energy band for a body of 80 kg that gains 5 kg, with one standard deviation of the statistical uncertainty. The bands were simulated separately, in two runs of 200 000 neutrons per body.
+
+| Neutron energy | Share of the neutron dose | 5 kg more fat | 5 kg more muscle |
+|---|---|---|---|
+| below 1 MeV | 7 % | -3.3 ± 0.8 % | -3.5 ± 0.6 % |
+| 1 to 20 MeV | 30 % | -3.0 ± 0.3 % | -3.0 ± 0.3 % |
+| 20 to 200 MeV | 39 % | +0.4 ± 0.6 % | +0.2 ± 0.5 % |
+| above 200 MeV | 24 % | +2.1 ± 0.4 % | +1.8 ± 0.4 % |
+
+Below 20 MeV the extra tissue shields the organs. Above 200 MeV the dose rises, as expected when neutrons break up nuclei in the tissue and make new particles close to the organs. The two effects largely cancel in the sum of all neutrons.
 
 ## Uncertainty
 The printed standard uncertainty is 11 %, the spread of 11 codes around their median in EURADOS Report 2012-03. It applies to the galactic part and does not include the error of an assumed path. The solar particle part is known to a factor of about 2.
@@ -68,4 +81,4 @@ Published profiles exist for four city pairs in both directions (EURADOS Report 
 The count rate of the Oulu monitor varies by ± 0.25 % over the day, with the maximum near 15 h local solar time. The dose of a flight then changes by at most 0.6 % with the hour of departure (`studies/eastWest.py`). The assumed paths of the calculator use the same speed in both directions, so enter the real duration when it is known.
 
 ## Plot conventions
-The styles are defined in `src/aircrewdose/plotStyle.py`. The colormap inferno is reserved for dose rates, solid black lines are totals, dashed grey lines are altitudes, cyan lines on a map are routes, and each particle species has its own muted colour and dash pattern. Curves are drawn without filling. Every plot has a full frame with inward ticks and axis titles with units. The galactic part of a dose is dark blue and the solar part dark orange. Eastbound flights have dark blue circles and solid lines, and westbound flights have yellow diamonds and dashed lines. In the body size figure blue circles are scaled bodies, red squares added fat and green triangles added muscle.
+The styles are defined in `src/aircrewdose/plotStyle.py`. The colormap inferno is reserved for dose rates, solid black lines are totals, dashed grey lines are altitudes, cyan lines on a map are routes, and each particle species has its own muted colour and dash pattern. Curves are drawn without filling. Every plot has a full frame with inward ticks and axis titles with units. The galactic part of a dose is dark blue and the solar part dark orange. Eastbound flights have dark blue circles and solid lines, and westbound flights have yellow diamonds and dashed lines. In the body size figure scaled bodies are grey circles, added fat is shown by purple squares and added muscle by teal triangles.

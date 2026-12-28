@@ -32,6 +32,7 @@ def findProblems(message):
 
 
 def main():
+    """Checks one commit message file (--message) or all the commits of a revision range (--range); returns 0 when they follow the rules, 1 when not, 2 without arguments."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--message", help="path of a commit message file (a commit-msg hook gets it as its argument)")
     parser.add_argument("--range", help="a git revision range to audit, for example origin/main..HEAD")

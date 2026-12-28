@@ -1,3 +1,4 @@
 kind,exponent,uncertainty,chiSquare,degreesOfFreedom
-frame,-0.013,0.0123,4.9219,9
-fat,-0.1007,0.0212,8.2425,3
+frame,-0.0145,0.012,7.0723,9
+fat,-0.0939,0.0159,0.6244,3
+muscle,-0.0596,0.0221,1.5458,1

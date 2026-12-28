@@ -765,9 +765,17 @@ Galactic dose of the shown route for every day since 1996, with the averages of 
 
 Galactic and solar dose of the shown route by take-off time through the two storms.
 
+### `drawSizeCurves(axes)`
+
+Draws the dose of the simulated bodies relative to the reference body, against their relative size, with the fitted power laws.
+
+### `drawParticleChanges(axes)`
+
+Draws the change of the dose from each particle that enters a body of 80 kg when it gains 5 kg of fat or of muscle at the same height.
+
 ### `drawBodySize()`
 
-Dose of the simulated bodies relative to the reference body, against their relative size, with the fitted power laws.
+Dose against body size, and its change with more fat or muscle for each particle, at 35 000 ft and middle latitudes.
 
 ## `studies/solarVariability.py`
 
@@ -808,7 +816,7 @@ The rules a commit message breaks, as a list of sentences (empty if it follows t
 
 ### `main()`
 
-*No docstring yet.*
+Checks one commit message file (--message) or all the commits of a revision range (--range); returns 0 when they follow the rules, 1 when not, 2 without arguments.
 
 ## `tools/deriveMonitorNormalisation.py`
 
