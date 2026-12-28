@@ -79,7 +79,7 @@ def drawSizeCurves(axes):
     table = pd.read_csv(repositoryFolder / "bodySize" / "bodyDoses.sizes.csv")
     exponents = pd.read_csv(repositoryFolder / "data" / "bodySizeFactors.csv", index_col="kind")
     size = table["mass"] / table["height"] / table["sex"].map(lambda sex: referenceBodies[sex]["mass"] / referenceBodies[sex]["height"])
-    labels = {"frame": "whole body scaled", "fat": "fat under the skin", "muscle": "muscle under the skin"}
+    labels = {"frame": "whole body scaled", "fat": "fat under the skin", "muscle": "muscle below the fat"}
     for kind, methods in fitBodySize.kinds.items():
         style, isKind = bodyKindStyles[kind], table["method"].isin(methods)
         for sex, face in (("male", style["color"]), ("female", "white")):

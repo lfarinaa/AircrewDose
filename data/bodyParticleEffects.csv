@@ -1,7 +1,7 @@
 spectrum,particle,share,fat,fatUncertainty,muscle,muscleUncertainty
-midLatitude,neutrons,0.4286,-0.1114,0.0329,-0.082,0.0453
-midLatitude,protons,0.2594,-0.1104,0.016,-0.1007,0.0223
-midLatitude,muons,0.0478,0.0017,0.0274,-0.001,0.0375
-midLatitude,electrons,0.1298,-0.26,0.0202,-0.2218,0.0291
-midLatitude,photons,0.1344,0.0992,0.0388,0.2178,0.0597
-midLatitude,all,1.0,-0.0939,0.0159,-0.0596,0.0221
+midLatitude,neutrons,0.4286,-0.1114,0.0329,-0.099,0.0462
+midLatitude,protons,0.2594,-0.1104,0.016,-0.1195,0.0226
+midLatitude,muons,0.0478,0.0017,0.0274,-0.0285,0.0393
+midLatitude,electrons,0.1298,-0.26,0.0202,-0.1883,0.0298
+midLatitude,photons,0.1344,0.0992,0.0388,0.0856,0.0566
+midLatitude,all,1.0,-0.0939,0.0159,-0.0871,0.0223

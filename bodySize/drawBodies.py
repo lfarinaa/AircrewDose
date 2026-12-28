@@ -22,7 +22,7 @@ sys.path.insert(0, str(repositoryFolder / "src"))
 from aircrewdose.plotStyle import figureSettings  # noqa: E402
 
 shownBodies = {"female.reference": "Reference woman\n163 cm, 60 kg", "male.reference": "Reference man\n176 cm, 73 kg", "male.fat100": "Man with more fat\n176 cm, 99 kg",
-               "male.muscle100": "Man with more muscle\n176 cm, 102 kg"}  # the weights are those of the simulated bodies (bodyDoses.sizes.csv)
+               "male.muscular100": "Man with more muscle\n176 cm, 102 kg"}  # the weights are those of the simulated bodies (bodyDoses.sizes.csv)
 pixelSize = 2.0  # mm, of the picture and along the rays
 turnAngle = np.radians(22)  # turn of the body about its axis, chosen for a clear view
 lightDirection = np.array([-0.45, -0.75, 0.48])  # from the body towards the lamp, in the axes of the picture (right, depth, up)

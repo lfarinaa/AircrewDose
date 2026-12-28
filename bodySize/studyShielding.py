@@ -20,7 +20,7 @@ from studyBodies import eventCount
 bandSeeds = (1, 2)
 bandEdges = (0.0, 1.0, 20.0, 200.0, np.inf)  # MeV; the evaporation neutrons lie around 1 to 10 MeV and the cascade neutrons around 100 MeV
 bandNames = ("neutronsBelow1", "neutrons1To20", "neutrons20To200", "neutronsAbove200")
-bandBodies = ("male.reference", "female.reference", "male.fat100", "female.fat85", "male.muscle100", "female.muscle85")
+bandBodies = ("male.reference", "female.reference", "male.fat100", "female.fat85", "male.muscular100", "female.muscular85")
 speciesGroups = {"neutrons": ["neutron"], "protons": ["proton"], "muons": ["mu+", "mu-"], "electrons": ["e+", "e-"], "photons": ["gamma"], "all": None}
 
 

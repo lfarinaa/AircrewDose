@@ -4,7 +4,7 @@ The ratio of the weighted dose of a body to that of the reference body of the sa
   - s is the mass over the height of the body (kg/cm), which measures its thickness,
   - s_ref is the same quantity for the ICRP reference body,
   - q is the size exponent (dimensionless, negative when a larger body is better shielded), fitted for each way of adding weight:
-    all tissues together (frame), fat under the skin (fat) and muscle under the skin (muscle).
+    all tissues together (frame), fat under the skin (fat) and muscles that grow below the fat (muscle).
 Both sexes share q, and each has its own free normalisation. Doses come from studyBodies.py, mid-latitude spectrum at 35 000 ft."""
 from pathlib import Path
 

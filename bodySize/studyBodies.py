@@ -16,11 +16,11 @@ extraSeeds = range(6, 16)  # further runs of the bodies that every comparison le
 # name: (sex, height in cm, weight in kg, method)
 sizedBodies = {"male.light": ("male", 176, 58, "girth"), "male.girth100": ("male", 176, 100, "girth"), "male.fat100": ("male", 176, 100, "fat"),
                "male.girth130": ("male", 176, 130, "girth"), "male.fat130": ("male", 176, 130, "fat"),
-               "male.muscle100": ("male", 176, 100, "muscle"),
+               "male.muscular100": ("male", 176, 100, "muscle"), "male.muscle100": ("male", 176, 100, "muscleLayer"),
                "male.short": ("male", 160, 73 * 160 / 176, "girth"), "male.tall": ("male", 195, 73 * 195 / 176, "girth"),
                "female.light": ("female", 163, 48, "girth"), "female.girth85": ("female", 163, 85, "girth"), "female.fat85": ("female", 163, 85, "fat"),
                "female.girth110": ("female", 163, 110, "girth"), "female.fat110": ("female", 163, 110, "fat"),
-               "female.muscle85": ("female", 163, 85, "muscle"),
+               "female.muscular85": ("female", 163, 85, "muscle"), "female.muscle85": ("female", 163, 85, "muscleLayer"),
                "female.short": ("female", 150, 60 * 150 / 163, "girth"), "female.tall": ("female", 180, 60 * 180 / 163, "girth")}
 
 
@@ -64,7 +64,7 @@ if __name__ == "__main__":
     bodies = buildAll()
     stageBodies = {"sizes": list(bodies.index), "equator": ["male.reference", "female.reference", "male.fat130", "female.fat110", "male.light", "female.light"]}
     if stage == "extra":  # adds the further seeds, then summarises all the mid-latitude runs again
-        runAll([(name, "midLatitude", eventCount, seed) for seed in extraSeeds for name in ("male.reference", "female.reference", "male.fat100", "female.fat85", "male.muscle100", "female.muscle85")])
+        runAll([(name, "midLatitude", eventCount, seed) for seed in extraSeeds for name in ("male.reference", "female.reference", "male.fat100", "female.fat85", "male.muscular100", "female.muscular85")])
         stage = "sizes"
     if stage == "summary":
         stage, bodies = "sizes", bodies[[any(outputFolder.glob(f"{name}.midLatitude.{eventCount}.*.csv")) for name in bodies.index]]

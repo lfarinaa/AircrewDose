@@ -1,15 +1,17 @@
 """Builds a voxel body of a chosen height and weight from an ICRP Publication 110 reference body (key icrp110), for bodyDose.cc.
 
-The reference body is stretched along its axis to the height. The weight is then reached in one of three ways:
+The reference body is stretched along its axis to the height. The weight is then reached in one of four ways:
   - girth: all tissues are scaled across the axis, so organs, muscle and fat grow or shrink together;
   - fat: adipose tissue is added under the skin below the head, one voxel at a time (only for bodies heavier than the stretched one);
-  - muscle: the same with muscle. The layer lies on top of the fat of the body, whereas real muscle grows below it."""
+  - muscle: the muscles of the trunk, arms and legs grow outwards into the fat, and the same volume of fat is added under the skin, so
+    the mass of fat does not change. Growing the muscle into the soft tissue around it follows Smither et al. 2025 (key smither2025);
+  - muscleLayer: a layer of muscle under the skin, on top of the fat, kept for comparison with the earlier results."""
 import argparse
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import binary_dilation
+from scipy.ndimage import binary_dilation, distance_transform_edt
 
 referenceFolder = Path(__file__).resolve().parents[1] / "thirdParty/icrp110/ICRPdata/ICRP110_g4dat/P110_data_V1.2"
 # Voxel counts (x, y, z), voxel sizes (mm), height (cm) and mass (kg) of the reference bodies (ICRP Publication 110, table 5.1; README of
@@ -53,7 +55,7 @@ def bodyMass(organs, table, voxel):
 
 def buildBody(sex, height, weight, method):
     """Returns the organ numbers [z][y][x], the voxel sizes (mm) and the mass (kg) of a body of the given height (cm) and weight (kg).
-    method says how the weight changes: girth scales all tissues, and fat and muscle add that tissue under the skin."""
+    method says how the weight changes: see the top of this file."""
     organs, table = readReference(sex)
     voxel = np.array(referenceBodies[sex]["voxel"])
     voxel[2] *= height / referenceBodies[sex]["height"]
@@ -61,10 +63,12 @@ def buildBody(sex, height, weight, method):
     if method == "girth":
         voxel[:2] *= np.sqrt(weight / mass)
         return organs, voxel, weight
-    tissue = {"fat": residualTissueTrunk, "muscle": muscleTrunk}[method]
+    tissue = {"fat": residualTissueTrunk, "muscle": residualTissueTrunk, "muscleLayer": muscleTrunk}[method]
     layer = 0
     while mass < weight:
         grown = addLayer(organs, tissue, layer)
+        if method == "muscle":
+            grown = growMuscle(grown, voxel, tissueVolume(grown, residualTissueTrunk) - tissueVolume(organs, residualTissueTrunk))
         newMass = bodyMass(grown, table, voxel)
         if newMass - weight > weight - mass:
             break
@@ -85,6 +89,30 @@ def addLayer(organs, tissue, layerNumber):
     buriedSkin = np.isin(grown, (skinTrunk, skinTrunk + 1, skinTrunk + 2)) & (np.arange(len(grown)) < headStart)[:, None, None]
     grown[buriedSkin] = tissue
     grown[newLayer] = skinTrunk
+    return grown
+
+
+def tissueVolume(organs, trunkOrgan):
+    """Number of voxels of a tissue in the trunk, arms and legs, whose organ numbers follow each other."""
+    return int(np.isin(organs, (trunkOrgan, trunkOrgan + 1, trunkOrgan + 2)).sum())
+
+
+def growMuscle(organs, voxel, voxelCount):
+    """Turns voxelCount voxels of fat (residual tissue) of the trunk, arms and legs into muscle, those nearest to a muscle first. Only voxels
+    nearer to the skin than that muscle are used, so the muscles grow outwards and the fat between the organs stays."""
+    isMuscle, isFat = (np.isin(organs, (first, first + 1, first + 2)) for first in (muscleTrunk, residualTissueTrunk))
+    muscleDistance, skinDistance = np.full(organs.shape, np.inf, dtype=np.float32), np.zeros(organs.shape, dtype=np.float32)
+    isOutward = np.zeros(organs.shape, dtype=bool)
+    for level in np.where(isMuscle.any(axis=(1, 2)))[0]:  # distances in the plane across the body axis (mm)
+        skinDistance[level] = distance_transform_edt(organs[level] > 0, sampling=(voxel[1], voxel[0]))
+        muscleDistance[level], (rows, columns) = distance_transform_edt(~isMuscle[level], sampling=(voxel[1], voxel[0]), return_indices=True)
+        isOutward[level] = skinDistance[level] < skinDistance[level][rows, columns]
+    candidates = np.flatnonzero(isFat & isOutward)
+    if len(candidates) < voxelCount:
+        raise ValueError("There is not enough fat outside the muscles for this weight")
+    chosen = candidates[np.argsort(muscleDistance.ravel()[candidates], kind="stable")[:voxelCount]]
+    grown = organs.copy()
+    grown.ravel()[chosen] -= residualTissueTrunk - muscleTrunk
     return grown
 
 
@@ -112,7 +140,7 @@ if __name__ == "__main__":
     parser.add_argument("sex", choices=referenceBodies)
     parser.add_argument("height", type=float)
     parser.add_argument("weight", type=float)
-    parser.add_argument("method", choices=["girth", "fat", "muscle"])
+    parser.add_argument("method", choices=["girth", "fat", "muscle", "muscleLayer"])
     parser.add_argument("output")
     arguments = parser.parse_args()
     organs, voxel, mass = buildBody(arguments.sex, arguments.height, arguments.weight, arguments.method)

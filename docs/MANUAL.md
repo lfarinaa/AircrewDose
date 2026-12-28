@@ -60,19 +60,19 @@ The effective dose is defined for a reference person, and it is the quantity of 
   - 2.2 % for the absorbed dose of the whole body in the International Space Station (Chesal et al. 2023, https://arxiv.org/abs/2303.05564), with bodies of another type,
   - 10 % at 10 km (Roy, Sarkar and Lee 2021, https://arxiv.org/abs/2112.07911), with bodies of a third type and a field that depends on the direction. The reason for this larger value is not known.
 - **Pregnancy** shows the dose as a share of the 1 mSv limit for the unborn child.
-- **Height and weight** also change only the second number. Their effect was simulated with Geant4 (`bodySize/`): the ICRP reference bodies, made taller, shorter, wider, or with fat or muscle under the skin, in the cockpit spectrum of PARMA. The dose follows the weight over the height, relative to the reference body, to a small negative power. The effect is only a few percent, because extra tissue shields the organs but also produces secondary particles. Height and weight do not distinguish fat from a larger frame. For a heavier person the calculator uses the middle of the two effects, and their difference is part of the uncertainty.
-- **5 kg more fat or muscle** shows the change for a layer of tissue added under the skin at the same height, on top of the fat that is already there, scaled down from simulated bodies that gain 25 to 50 kg. A drop-down list splits the change by the particle that enters the body. The dose varies as (m / m_ref)^q at a given height, where
+- **Height and weight** also change only the second number. Their effect was simulated with Geant4 (`bodySize/`): the ICRP reference bodies, made taller, shorter, wider, or with more fat or muscle, in the cockpit spectrum of PARMA. The dose follows the weight over the height, relative to the reference body, to a small negative power. The effect is only a few percent, because extra tissue shields the organs but also produces secondary particles. Height and weight do not distinguish fat from a larger frame. For a heavier person the calculator uses the middle of the two effects, and their difference is part of the uncertainty.
+- **5 kg more fat or muscle** shows the change when one of the two tissues is added at the same height, scaled down from simulated bodies that gain 25 to 50 kg. A drop-down list splits the change by the particle that enters the body. The dose varies as (m / m_ref)^q at a given height, where
   - m is the weight of the body (kg) and m_ref that of the reference body,
-  - q is the size exponent (dimensionless), fitted as -0.094 ± 0.016 for fat, -0.060 ± 0.022 for muscle and -0.015 ± 0.012 for a body scaled as a whole. The difference between fat and muscle is within the uncertainties.
+  - q is the size exponent (dimensionless), fitted as -0.094 ± 0.016 for fat, -0.087 ± 0.022 for muscle and -0.015 ± 0.012 for a body scaled as a whole. Fat and muscle have the same effect within the uncertainties.
 
 The effect of extra tissue depends on the energy of the neutrons that enter the body. The table gives the change of the dose from each energy band for a body of 80 kg that gains 5 kg, with one standard deviation of the statistical uncertainty. The bands were simulated separately, in two runs of 200 000 neutrons per body.
 
 | Neutron energy | Share of the neutron dose | 5 kg more fat | 5 kg more muscle |
 |---|---|---|---|
-| below 1 MeV | 7 % | -3.3 ± 0.8 % | -3.5 ± 0.6 % |
-| 1 to 20 MeV | 30 % | -3.0 ± 0.3 % | -3.0 ± 0.3 % |
-| 20 to 200 MeV | 39 % | +0.4 ± 0.6 % | +0.2 ± 0.5 % |
-| above 200 MeV | 24 % | +2.1 ± 0.4 % | +1.8 ± 0.4 % |
+| below 1 MeV | 7 % | -3.3 ± 0.8 % | -3.3 ± 0.9 % |
+| 1 to 20 MeV | 30 % | -3.0 ± 0.3 % | -2.4 ± 0.4 % |
+| 20 to 200 MeV | 39 % | +0.4 ± 0.6 % | -0.4 ± 0.5 % |
+| above 200 MeV | 24 % | +2.1 ± 0.4 % | +2.1 ± 0.4 % |
 
 Below 20 MeV the extra tissue shields the organs. Above 200 MeV the dose rises, as expected when neutrons break up nuclei in the tissue and make new particles close to the organs. The two effects largely cancel in the sum of all neutrons.
 
@@ -88,17 +88,18 @@ The other bodies are made from these two.
 | height | all voxels are stretched along the body | 150 and 180 cm (woman), 160 and 195 cm (man) |
 | whole body wider or thinner | all voxels are scaled across the body | 48, 85 and 110 kg (woman), 58, 100 and 130 kg (man) |
 | more fat | fat is added under the skin below the head | 85 and 110 kg (woman), 99 and 129 kg (man) |
-| more muscle | muscle is added under the skin below the head, on top of the fat | 84 kg (woman), 102 kg (man) |
+| more muscle | the muscles below the head grow outwards into the fat, and the same volume of fat is added under the skin, so that the amount of fat stays the same | 84 kg (woman), 102 kg (man) |
 
 The particles of the cockpit spectrum arrive from all directions, and Geant4 follows them and the new particles they make through the body. The energy they leave in each organ gives its dose, and the tissue weighting factors of ICRP Publication 103 combine the organs.
 
 ### Simplifications of the simulations
-**Added fat and muscle.** Both are a layer of even thickness, placed directly under the skin of the trunk, arms and legs.
+**Added fat and muscle.** The body grows by a layer of even thickness under the skin of the trunk, arms and legs.
 
-- The layer lies on top of the fat that the body already has. The bodies with more muscle therefore have muscle, then fat, then the added muscle, then skin. Real muscle grows below the fat, so the result for muscle only shows what a layer of that material does.
+- For more fat, the layer is fat and lies on top of the fat that the body already has.
+- For more muscle, the fat voxels nearest to the outside of the existing muscles become muscle, and the layer replaces that fat. The order from the inside is then muscle, fat, skin, as in a real body. All muscles grow by a similar thickness, while training enlarges some more than others. The organs and bones do not change.
 - 5 kg correspond to a layer of about 3 mm. The simulated bodies have thicker layers, about 1.5 cm in the man of 99 kg, and the change for 5 kg is scaled down from them.
 - About 40 % of the added surface is on the trunk and 60 % on the arms and legs. Real fat also collects at the belly and around the organs, which these bodies do not show.
-- The size correction for a person heavier than the reference body uses the mean of the effect of this fat layer and that of a body scaled as a whole. The muscle layer does not enter it.
+- The size correction for a person heavier than the reference body uses the mean of the effect of added fat and that of a body scaled as a whole. The effect of muscle does not enter it.
 
 **Surroundings and posture.** Only the body is simulated.
 
