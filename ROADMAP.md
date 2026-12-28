@@ -1,6 +1,6 @@
 # Roadmap
 
-- Compare the route doses with the 23 EURADOS reference flights (data in `data/`) and with CARI-7A.
+- Find out why both codes give about 40 % less than the measured doses of the 15 Canadian flights below 28 000 ft (`studies/compareWithMeasurements.py`).
 - Derive the cruise levels of assumed paths from the same flights, and measure the error of an assumed path.
 - Add typical profiles of short-haul flights.
 - Use different typical speeds for eastbound and westbound assumed paths, from a published source.

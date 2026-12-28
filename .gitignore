@@ -12,9 +12,10 @@ thirdParty/
 # Downloaded space weather data and computed results
 cache/
 
-# Third-party papers and text extracts: kept locally (copyright); the bibliography is tracked
+# Third-party papers and text extracts: kept locally (copyright), also tables transcribed from them; the bibliography is tracked
 references/*.pdf
 references/text/
+references/data/
 
 # Working log, kept in a private repository (symbolic link)
 FINDINGS.md

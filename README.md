@@ -40,6 +40,11 @@ The dose is about a quarter lower at solar maximum than at solar minimum. The st
 
 Westbound flights take longer, and on three of the four routes they give more dose. The hour of departure changes the dose by less than 1 %.
 
+### Comparison with measurements
+<p align="center"><img src="docs/figures/measurements.png" alt="Calculated over measured dose of 49 flights, and measured and calculated dose rates against the cutoff rigidity" width="900"></p>
+
+On 49 flights with a radiation meter on board, the calculated doses are on average 6 % below the measured ones, with a scatter of 11 %. CARI-7A, the code of the United States Federal Aviation Administration, agrees equally well within the uncertainties.
+
 ### Effect of the body
 <p align="center"><img src="docs/figures/bodySize.png" alt="Change of the dose with body size, and with 5 kg more fat or muscle for each particle and neutron energy" width="900"></p>
 
@@ -55,7 +60,7 @@ aircrewdose flight MAD JFK --time 2026-12-26T10:00       # terminal
 python website/buildSite.py                              # web site that computes in the browser, docs/MANUAL.md
 ```
 
-The models are tested against the sample outputs of the codes they come from. The comparison of route doses with the 23 reference flights of the European Radiation Dosimetry Group (EURADOS) is not done yet. AircrewDose is a research tool and has no approval as a dose assessment service.
+The models are tested against the sample outputs of the codes they come from. On the 23 reference flights of the European Radiation Dosimetry Group (EURADOS), the ambient dose is on average 6 % above the median of 11 codes at solar minimum and 7 % at solar maximum. An automatic test repeats this comparison. AircrewDose is a research tool and has no approval as a dose assessment service.
 
 The [manual](docs/MANUAL.md) covers usage and the physics, the [parameters](PARAMETERS.md) list every input with its source, and the [notebook](notebooks/flightDose.ipynb) reproduces the figures. The third-party models are free for non-commercial use only.
 

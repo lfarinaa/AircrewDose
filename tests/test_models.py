@@ -1,4 +1,5 @@
 """Tests of the flight path, geomagnetic, galactic and solar particle models. None needs the network."""
+import sys
 from datetime import datetime, timezone
 
 import numpy as np
@@ -10,7 +11,7 @@ from aircrewdose import geomagnetism, neutronMonitor, solarParticleDose, spaceWe
 from aircrewdose.airports import findAirport
 from aircrewdose.flightPath import greatCircleDistance, interpolateGreatCircle
 from aircrewdose.galacticDose import cockpitGeometry, galacticDoseRates
-from aircrewdose.paths import parmaFolder
+from aircrewdose.paths import parmaFolder, repositoryFolder
 
 departureTime = datetime(2024, 3, 1, 10, tzinfo=timezone.utc)
 
@@ -213,3 +214,15 @@ def testManualPageShowsFiguresAndLists():
     page = manualPage()
     assert manualFigures() and all(f'<img src="{figure}"' in page for figure in manualFigures())
     assert not any(mark in page for mark in ("&lt;p ", "&lt;img", "&lt;https", "<p>  - "))
+
+
+def testEuradosReferenceFlights():
+    """H*(10) of the 23 reference flights of EURADOS Report 2012-03, at solar minimum and maximum, against the median of its 11 codes: the mean ratio is within the scatter of the codes (9 %, one
+    standard deviation) and every flight within their largest difference (30 % at 95 % confidence). Both limits are from section 4 of the report. studies/compareWithEurados.py draws the comparison."""
+    sys.path.insert(0, str(repositoryFolder / "studies"))
+    from compareWithEurados import codeLimit, codeScatter, compareReferenceFlights
+    comparison = compareReferenceFlights(onlyCockpit=True, stepLength=10.0)
+    ratio = comparison["cockpit"] / comparison["median"]
+    assert len(comparison) == 46
+    assert (ratio.groupby(comparison["condition"]).mean() - 1).abs().max() < codeScatter
+    assert (ratio - 1).abs().max() < codeLimit

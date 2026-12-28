@@ -102,7 +102,7 @@ The particles of the cockpit spectrum arrive from all directions, and Geant4 fol
 
 **Surroundings and posture.** Only the body is simulated.
 
-- The body is alone in vacuum. The cabin, the seat, the instruments, the fuel and other people are not in the simulation. The aircraft enters only through the cockpit spectrum of PARMA, for an aircraft of 245 t. PARMA changes only the neutrons: in this field an aircraft of 245 t lowers their dose by 22 % and the whole effective dose by 5 %. The effect of the walls on protons, photons, electrons and muons is not included in any dose of the calculator, and the walls are not modelled as a structure.
+- The body is alone in vacuum. The cabin, the seat, the instruments, the fuel and other people are not in the simulation. The aircraft enters only through the cockpit spectrum of PARMA, for an aircraft of 245 t. PARMA changes only the neutrons: in this field an aircraft of 245 t lowers their dose by 22 %, the whole effective dose by 11 % and the ambient dose equivalent H*(10) by 17 %. The effect of the walls on protons, photons, electrons and muons is not included in any dose of the calculator, and the walls are not modelled as a structure.
 - The body is straight, with the arms at the sides. The particles arrive equally from all directions, so it makes no difference whether it stands or lies. A sitting body has another shape. For another family of bodies, the dose in the sitting and the standing posture differed by about 1 % (Alves et al. 2016, https://doi.org/10.1088/0952-4746/36/4/885, abstract).
 - In flight more particles come from above than from below. This is not included.
 
@@ -118,10 +118,44 @@ The particles of the cockpit spectrum arrive from all directions, and Geant4 fol
 ## Uncertainty
 The printed standard uncertainty is 11 %, the spread of 11 codes around their median in EURADOS Report 2012-03. It applies to the galactic part and does not include the error of an assumed path. The solar particle part is known to a factor of about 2.
 
+## Comparison with measurements
+<p align="center"><img src="figures/measurements.png" alt="Calculated over measured dose of 49 flights, and measured and calculated dose rates against the cutoff rigidity" width="900"></p>
+
+The ambient dose equivalent H*(10) can be measured in flight. `studies/compareWithMeasurements.py` compares it with this calculator (cockpit of an aircraft of 245 t) and with CARI-7A, which gives the dose outside the aircraft. No input was adjusted to the measurements. All of them were made with tissue-equivalent proportional counters.
+
+| Measurements | Number | This calculator / measured | CARI-7A / measured | Scatter of the ratio |
+|---|---|---|---|---|
+| Canadian flights of 1998 and 1999 at 28 000 ft or higher (McCall 2000) | 49 flights | 0.94 ± 0.01 | 0.92 ± 0.02 | 11 % for both |
+| German flights of 2007 and 2008 (Matthiä et al. 2014) | 29 dose rates | 0.99 ± 0.01 | 0.98 ± 0.02 | 8 % and 10 % |
+
+- One Canadian flight dose has an error of 18 %, and 42 of the 49 flights agree within it (41 for CARI-7A). The German dose rates have errors of 6 to 17 %.
+- **Both codes describe the measurements equally well within the uncertainties.** This calculator is slightly closer, but the order of the two depends on the mass of the aircraft: with 70 t or 400 t instead of 245 t, CARI-7A is closer to the German data. The real masses are not known.
+- The aircraft matters for this calculator. Without it, the doses are 11 to 15 % above the measurements.
+- 15 further Canadian flights stayed below 28 000 ft. There both codes give about 40 % less than measured (ratios of 0.62 and 0.59). The reason is not known.
+- The routes of the Canadian flights are not published, so great circles are assumed. Both codes use the mean solar activity of the month and a quiet magnetic field.
+- Two German dose rates of 2015 (Mertens et al. 2016) are 15 % above this calculator and 11 to 14 % above CARI-7A. Three instruments on a research flight in 2017 (Ambrožová et al. 2020) gave 7.1, 7.9 and 7.4 µSv/h, and the codes give 7.6 and 6.8 µSv/h.
+
+### Comparison with the reference flights of EURADOS
+<p align="center"><img src="figures/eurados.png" alt="Dose of 23 reference flights over the median of 11 codes, at solar minimum and maximum" width="900"></p>
+
+The European Radiation Dosimetry Group (EURADOS) published 23 flights with their routes, flight levels and times, and the route doses that 11 codes calculate for them (EURADOS Report 2012-03). `studies/compareWithEurados.py` computes them for the two dates of the report. The table gives the mean ratio of the calculated H*(10) to the median of the 11 codes, and the range over the flights.
+
+| Date | This calculator / median | CARI-7A / median |
+|---|---|---|
+| 12 September 2007, solar minimum | 1.06 (1.01 to 1.11) | 1.07 (1.02 to 1.10) |
+| 18 August 2000, solar maximum | 1.07 (1.03 to 1.14) | 1.02 (0.96 to 1.11) |
+
+- The codes of the report scatter by 9 % around their median, and nearly all of their doses lie within 30 % of it. Both codes shown here are within that scatter on average. An automatic test checks this calculator against both limits (`testEuradosReferenceFlights`).
+- This calculator gives the dose in the cockpit of an aircraft of 245 t. Its dose outside the aircraft is 25 % above the median, which is within the 30 % but outside the usual scatter.
+- The median is a consensus of codes and not a measurement. The effective doses of the report follow the older ICRP Publication 60, so they are not compared.
+
+### Limits of the comparisons
+The effective dose cannot be measured. The measurements test the radiation field and its conversion to H*(10), and neither the personal estimate nor the solar particle dose.
+
 ## Eastbound and westbound flights
 Published profiles exist for four city pairs in both directions (EURADOS Report 2012-03). At the same solar activity, the westbound flight gives 9 % more dose between Paris and San Francisco, 23 % more between Paris and Tokyo and 14 % more between Johannesburg and Sydney, because it takes 2 to 2.4 h longer. Between Paris and New York it gives 4 % less, although it takes 1.1 h longer. The published eastbound flight has a higher mean dose rate on its route and levels.
 
 The count rate of the Oulu monitor varies by ± 0.25 % over the day, with the maximum near 15 h local solar time. The dose of a flight then changes by at most 0.6 % with the hour of departure (`studies/eastWest.py`). The assumed paths of the calculator use the same speed in both directions, so enter the real duration when it is known.
 
 ## Plot conventions
-The styles are defined in `src/aircrewdose/plotStyle.py`. The colormap inferno is reserved for dose rates, solid black lines are totals, dashed grey lines are altitudes, cyan lines on a map are routes, and each particle species has its own muted colour and dash pattern. Curves are drawn without filling. Every plot has a full frame with inward ticks and axis titles with units. The galactic part of a dose is dark blue and the solar part dark orange. Eastbound flights have dark blue circles and solid lines, and westbound flights have yellow diamonds and dashed lines. In the body size figure scaled bodies are grey circles, added fat is shown by purple squares and added muscle by teal triangles.
+The styles are defined in `src/aircrewdose/plotStyle.py`. This calculator is drawn with solid blue lines or filled circles, and CARI-7A with dashed red lines or open triangles. The colormap inferno is reserved for dose rates, solid black lines are totals, dashed grey lines are altitudes, cyan lines on a map are routes, and each particle species has its own muted colour and dash pattern. Curves are drawn without filling. Every plot has a full frame with inward ticks and axis titles with units. The galactic part of a dose is dark blue and the solar part dark orange. Eastbound flights have dark blue circles and solid lines, and westbound flights have yellow diamonds and dashed lines. In the body size figure scaled bodies are grey circles, added fat is shown by purple squares and added muscle by teal triangles.
