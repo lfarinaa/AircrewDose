@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aircrew dose</title>
 <style>
-:root{--ink:#1c2733;--soft:#5c6b7a;--line:#d5dce3;--paper:#fff;--ground:#f3f6f8;--mark:#0b6e99;--neutrons:#1F4E79;--protons:#9C2F2F;--heavierIons:#6B6B6B;--muons:#7A5C1E;--electrons:#2F6B4F;--photons:#5E4B8B;--solar:#B85C00}
-@media(prefers-color-scheme:dark){:root{--ink:#e8edf2;--soft:#9aa9b8;--line:#34414e;--paper:#1b242d;--ground:#12181e;--mark:#5bb8e0;--neutrons:#7FB2E0;--protons:#E39A94;--heavierIons:#A8A8A8;--muons:#CDB06A;--electrons:#86C5A4;--photons:#B5A5DC;--solar:#F0A050}}
+:root{--ink:#1c2733;--soft:#5c6b7a;--line:#d5dce3;--paper:#fff;--ground:#f3f6f8;--mark:#0b6e99;--neutrons:#1F4E79;--protons:#9C2F2F;--heavierIons:#6B6B6B;--muons:#7A5C1E;--electrons:#2F6B4F;--photons:#5E4B8B;--solar:#B85C00;--alert:#c4160a}
+@media(prefers-color-scheme:dark){:root{--ink:#e8edf2;--soft:#9aa9b8;--line:#34414e;--paper:#1b242d;--ground:#12181e;--mark:#5bb8e0;--neutrons:#7FB2E0;--protons:#E39A94;--heavierIons:#A8A8A8;--muons:#CDB06A;--electrons:#86C5A4;--photons:#B5A5DC;--solar:#F0A050;--alert:#ff5a4f}}
 *{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
 main{max-width:980px;margin:0 auto;padding:28px 16px}h1{font-size:1.5rem;margin:0 0 14px}h2{font-size:1rem;margin:22px 0 4px}p{margin:6px 0}a{color:var(--mark)}
 form,section{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:18px}
@@ -11,7 +11,7 @@ form,section{background:var(--paper);border:1px solid var(--line);border-radius:
 input,select{width:100%;font:inherit;color:var(--ink);background:var(--ground);border:1px solid var(--line);border-radius:5px;padding:7px;margin-top:3px}
 input[type=checkbox]{width:auto}button{font:inherit;font-weight:600;background:var(--mark);color:var(--paper);border:0;border-radius:5px;padding:9px 20px;margin-top:14px;cursor:pointer}
 details{margin-top:12px}summary{cursor:pointer;color:var(--soft)}section>details>summary{font-weight:600;color:var(--ink)}
-.dose{font-size:2.6rem;font-weight:650}.dose small{font-size:1rem;color:var(--soft);font-weight:400}.error{color:#c0392b}.soft{color:var(--soft);font-size:.9rem}
+.dose{font-size:2.6rem;font-weight:650}.dose small{font-size:1rem;color:var(--soft);font-weight:400}.error{color:var(--alert)}.warning{color:var(--alert);border:2px solid var(--alert);border-radius:6px;padding:10px 14px;margin:0 0 14px;font-weight:600}.soft{color:var(--soft);font-size:.9rem}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 18px;margin:12px 0}dt{color:var(--soft)}dd{margin:0;font-variant-numeric:tabular-nums}
 .term{position:relative;text-decoration:underline dotted;text-underline-offset:3px;cursor:help;outline-offset:3px}
 .term>span{display:none;position:absolute;z-index:5;left:0;top:calc(100% + 6px);width:min(400px,80vw);background:var(--ink);color:var(--paper);border-radius:6px;padding:10px 13px;font-size:.88rem;font-weight:400;line-height:1.45;white-space:normal}
@@ -133,6 +133,7 @@ form.addEventListener("submit",async event=>{event.preventDefault();result.hidde
   fields.pregnant=form.pregnant.checked;if(file)fields.pathCsv=await file.text();
   try{const answer=await(window.calculateLocally?window.calculateLocally(fields):askServer(fields));result.replaceChildren();
     if(answer.error){addElement(result,"p",answer.error,"error");return}
+    if(answer.warning)addElement(result,"p",answer.warning,"warning").setAttribute("role","alert");
     const dose=addElement(result,"div",answer.effectiveDose.toFixed(1)+" µSv ","dose");explain(dose,"small","effective dose","effective").append(" with a standard uncertainty of about "+answer.uncertainty.toFixed(1)+" µSv in the galactic part");
     addElement(result,"div",answer.path);addElement(result,"p","Point at a dotted term to read its explanation.","soft");
     const list=addElement(result,"dl"),row=(name,value,key)=>{explain(list,"dt",name,key);addElement(list,"dd",value)};

@@ -1,8 +1,8 @@
-# Publishes the web site version on GitHub Pages, and refreshes its space weather record every hour. Pages has to be set to "GitHub Actions" in the settings.
+# Publishes the web site version on GitHub Pages, and refreshes its space weather record, about every hour when GitHub starts the scheduled runs. Pages has to be set to "GitHub Actions" in the settings.
 name: website
 on:
   schedule:
-    - cron: "23 * * * *"
+    - cron: "8,23,38,53 * * * *"  # GitHub leaves out many scheduled runs, so more are asked for than needed
   workflow_dispatch:
   push:
     branches: [main]
@@ -16,26 +16,45 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      isCurrent: ${{ steps.age.outputs.isCurrent }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+        id: pages
+      # the published record is extended; without one, the record of the repository, because the archive refuses hundreds of requests at once
+      - run: curl -sSf --retry 3 -o website/site/data/weather.json "${{ steps.pages.outputs.base_url }}/data/weather.json" || cp website/startingWeather.json website/site/data/weather.json
+      # a scheduled run stops here when the record is complete and younger than 50 minutes
+      - id: age
+        if: github.event_name == 'schedule'
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'END'
+          import json
+          from datetime import datetime, timedelta, timezone
+          record = json.load(open("website/site/data/weather.json"))
+          age = datetime.now(timezone.utc) - datetime.fromisoformat(record["updated"]).replace(tzinfo=timezone.utc)
+          print("isCurrent=" + str(age < timedelta(minutes=50) and not record.get("failedSources")).lower())
+          END
       - uses: actions/setup-python@v7
+        if: steps.age.outputs.isCurrent != 'true'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install .
-      - uses: actions/configure-pages@v6
-        id: pages
-      # the published record is extended; without one, the record of the repository, because the archive refuses hundreds of requests at once
-      - run: curl -sSf -o website/site/data/weather.json "${{ steps.pages.outputs.base_url }}/data/weather.json" || cp website/startingWeather.json website/site/data/weather.json
+        if: steps.age.outputs.isCurrent != 'true'
       - run: python website/updateWeather.py
+        if: steps.age.outputs.isCurrent != 'true'
       - run: python website/buildSite.py
+        if: steps.age.outputs.isCurrent != 'true'
       - uses: actions/upload-pages-artifact@v5
+        if: steps.age.outputs.isCurrent != 'true'
         with:
           path: website/site
   # a job of its own, because the uploaded pages are not always listed right after the upload
   publish:
     needs: build
+    if: needs.build.outputs.isCurrent != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

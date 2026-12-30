@@ -29,7 +29,7 @@ def resultDictionary(dose):
             "uncertainty": dose.uncertainty, "solarDose": dose.solarDose, "ambientDose": dose.ambientDose,
             "personalDose": dose.personalDose, "sex": dose.pilot.sex, "size": sizeDictionary(dose), "pregnant": dose.pilot.pregnant,
             "speciesDoses": dose.speciesDoses, "solarActivityIndex": dose.solarActivity.wIndex, "solarActivitySource": dose.solarActivity.source,
-            "highestKp": None if dose.profile["kpIndex"].isna().all() else float(np.nanmax(dose.profile["kpIndex"])), "notes": dose.notes, "solarCycleDoses": dose.solarCycleDoses, "standardCodes": dose.standardCodes,
+            "highestKp": None if dose.profile["kpIndex"].isna().all() else float(np.nanmax(dose.profile["kpIndex"])), "notes": dose.notes, "warning": dose.warning, "solarCycleDoses": dose.solarCycleDoses, "standardCodes": dose.standardCodes,
             "profile": {"speciesRates": {name: dose.profile[f"{name}DoseRate"].round(4).tolist() for name in dose.speciesDoses},
                         "solarRate": dose.profile["solarDoseRate"].fillna(0).round(4).tolist(), "hours": (dose.profile["elapsedTime"] / 60).round(3).tolist(), "latitude": dose.profile["latitude"].round(3).tolist(),
                         "longitude": dose.profile["longitude"].round(3).tolist(), "altitude": dose.profile["altitude"].round(0).tolist(),
@@ -39,7 +39,7 @@ def resultDictionary(dose):
 def resultText(dose):
     """A FlightDose as text for the terminal."""
     solarText = "not assessed" if dose.solarDose is None else f"{dose.solarDose:.2f} µSv"
-    lines = [dose.pathDescription, "",
+    lines = [*([f"WARNING: {dose.warning}", ""] if dose.warning else []), dose.pathDescription, "",
              f"Effective dose                {dose.effectiveDose:6.1f} µSv  (standard uncertainty of the galactic part about {dose.uncertainty:.1f} µSv)",
              f"  from galactic cosmic rays   {dose.galacticDose:6.1f} µSv",
              f"  from solar particles        {solarText}",

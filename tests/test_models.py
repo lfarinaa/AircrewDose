@@ -226,3 +226,31 @@ def testEuradosReferenceFlights():
     assert len(comparison) == 46
     assert (ratio.groupby(comparison["condition"]).mean() - 1).abs().max() < codeScatter
     assert (ratio - 1).abs().max() < codeLimit
+
+
+def testMissingSpaceWeatherGivesAnEstimateAndAWarning(monkeypatch):
+    """A recent flight has a dose and a warning when no source answers, and holds the last proton measurement for at most a day."""
+    from aircrewdose import calculator
+    from aircrewdose.report import resultDictionary, resultText
+
+    def refuse(*arguments):
+        """A source that does not answer."""
+        raise spaceWeather.SpaceWeatherError("no answer")
+    for module, name in ((spaceWeather, "ouluCounts"), (calculator, "ouluCounts"), (calculator, "kpIndices"), (calculator, "goesProtons")):
+        monkeypatch.setattr(module, name, refuse)
+    now = pd.Timestamp.now(tz="UTC").floor("1h")
+    path = assumedFlightPath("MAD", "JFK", (now - pd.Timedelta(hours=20)).to_pydatetime())
+    dose = computeFlightDose(path, withComparisons=False)
+    assert dose.effectiveDose > 0 and dose.solarDose is None
+    for text in ("mean of the last 27 days", "Kp is missing", "solar particles is not included", "try again tomorrow"):
+        assert text in dose.warning
+    assert resultDictionary(computeFlightDose(path, wIndex=70.0, kpIndex=1.0, useLiveProtons=False, withComparisons=False))["warning"] is None
+
+    def protonsUntil(lastHour):
+        """Quiet protons of the seven days before lastHour."""
+        hours = pd.date_range(lastHour - pd.Timedelta(days=7), lastHour, freq="1h")
+        return pd.DataFrame({name: 1e-4 * (1 + 0.1 * np.sin(np.arange(len(hours)))) for name in ("flux201", "flux334", "integral500")}, index=hours)
+    for hoursAgo, solarDose, text in ((1, 0.0, None), (18, 0.0, "last measurement"), (60, None, "not included")):
+        monkeypatch.setattr(calculator, "goesProtons", lambda: protonsUntil(now - pd.Timedelta(hours=hoursAgo)))
+        dose = computeFlightDose(path, wIndex=70.0, kpIndex=1.0, withComparisons=False)
+        assert dose.solarDose == solarDose and (dose.warning is None if text is None else text in dose.warning)

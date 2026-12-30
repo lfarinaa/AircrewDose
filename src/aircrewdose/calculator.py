@@ -24,7 +24,7 @@ class FlightDose:
     flight), ambientDose the galactic ambient dose equivalent H*(10) (µSv), and profile a table with one row per time step. The table
     holds the time, position, altitude (feet), cutoff rigidity (GV), Kp and dose rates (µSv/h). solarCycleDoses holds the galactic dose (µSv) of the same path at
     the mean activity of solar minima, of two whole cycles and of solar maxima, in a quiet geomagnetic field, and standardCodes the predictions of other codes (standardCodes.py). The columns
-    neutronsDoseRate and so on of the profile split the galactic dose rate by particle."""
+    neutronsDoseRate and so on of the profile split the galactic dose rate by particle. warning says what was estimated because its data have not arrived yet, or is None."""
     galacticDose: float
     solarDose: float | None
     ambientDose: float
@@ -36,6 +36,7 @@ class FlightDose:
     solarCycleDoses: dict | None
     standardCodes: list | None
     notes: list = field(default_factory=list)
+    warning: str | None = None
 
     @property
     def effectiveDose(self):
@@ -67,11 +68,13 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
     path is a FlightPath and aircraftMass the mass of the aircraft (tonnes; None for free air, as in code comparisons). wIndex (MV)
     and kpIndex (0 to 9) replace the space weather data, and useLiveProtons switches the solar particle calculation.
     withComparisons=False leaves out the doses over the solar cycle and of the standard codes, to save time. A source that
-    cannot be read leaves a note in the result instead of a silent assumption; without solar activity there is no result."""
-    notes = []
+    cannot be read, or has no data for a recent flight yet, is replaced by an estimate, and the warning of the result says so."""
+    notes, estimates = [], []
     sampleTimes = path.sampleTimes
     middleTime = sampleTimes[len(sampleTimes) // 2]
     activity = solarActivity(middleTime) if wIndex is None else SolarActivity(float(wIndex), "given by the user")
+    if activity.isMissing:
+        estimates.append("solar activity is the mean of the last 27 days")
     if kpIndex is not None:
         kpValues = np.full(len(sampleTimes), float(kpIndex))
     else:
@@ -81,7 +84,11 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
             kpValues = np.full(len(sampleTimes), np.nan)
             notes.append(str(problem))
         if np.isnan(kpValues).any():
-            notes.append("The geomagnetic index Kp is unknown for part of the flight, and a quiet field is assumed there.")
+            now = datetime.now(timezone.utc)
+            if any(isUnknown and now - timedelta(days=recentDays) < time <= now for time, isUnknown in zip(sampleTimes, np.isnan(kpValues))):
+                estimates.append("the magnetic field is assumed to be quiet, because its index Kp is missing")
+            else:
+                notes.append("The geomagnetic index Kp is unknown for part of the flight, and a quiet field is assumed there.")
     if pilot.isOutsideSimulatedSizes:
         notes.append("The height and weight are outside the range of the simulated bodies, so the size correction is an extrapolation.")
     decimalYear = middleTime.year + (middleTime.timetuple().tm_yday - 1) / 365.25
@@ -89,7 +96,9 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
     cutoffRigidity = stormCutoffRigidity(quietCutoff, np.nan_to_num(kpValues, nan=0.0))
     geometry = freeAirGeometry if aircraftMass is None else cockpitGeometry(aircraftMass)
     doseRates = galacticDoseRates(activity.wIndex, cutoffRigidity, path.altitude, geometry)
-    solarRates, solarNote = solarParticleRates(path, sampleTimes, cutoffRigidity) if useLiveProtons else (None, None)
+    solarRates, solarNote, solarEstimate = solarParticleRates(path, sampleTimes, cutoffRigidity) if useLiveProtons else (None, None, None)
+    if solarEstimate:
+        estimates.append(solarEstimate)
     if solarNote:
         notes.append(solarNote)
     if solarRates is not None and solarRates.max() > 0:
@@ -103,7 +112,7 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
                       speciesDoses={name: integrateOverFlight(doseRates[name], path.elapsedTime) for name in speciesNames},
                       solarActivity=activity, profile=profile, pathDescription=path.description, pilot=pilot,
                       solarCycleDoses=cycleDoses(path, quietCutoff, geometry) if withComparisons else None,
-                      standardCodes=standardCodeDoses(path, activity.wIndex, cutoffRigidity) if withComparisons else None, notes=notes)
+                      standardCodes=standardCodeDoses(path, activity.wIndex, cutoffRigidity) if withComparisons else None, notes=notes, warning=warningText(estimates))
 
 
 coarseStep = 4  # every fourth point of the path (8 minutes) is enough for the comparison doses, tests/test_models.py
@@ -137,40 +146,55 @@ def cycleDoses(path, quietCutoff, geometry):
 backgroundDays = 10  # days before a past flight whose median proton flux is the background; longer than most events
 
 
+def warningText(estimates):
+    """The warning for a flight whose space weather data have not all arrived, or None; estimates lists what replaces them."""
+    if not estimates:
+        return None
+    return f"This result is an estimate, because some space weather data for this flight have not arrived yet: {'; '.join(estimates)}. Please try again tomorrow."
+
+
+longestHold = 24  # Placeholder: hours that the last proton measurement is used for when later ones are missing
+recentDays = 4    # Placeholder: days for which missing data can still arrive; the archive of protons appears with a delay
+notIncluded = "the dose from solar particles is not included"
+
+
 def solarParticleRates(path, sampleTimes, cutoffRigidity):
-    """Solar particle dose rates (µSv/h) along a path, and a note (or None). The protons come from the live GOES files (last 7 days) or
-    from the GOES-19 archive. The rates are None when neither covers the whole flight."""
+    """Solar particle dose rates (µSv/h) along a path, a note (or None), and the words for the warning when data are missing that can still arrive (or None).
+
+    The protons come from the live GOES files (last 7 days) or from the GOES-19 archive. An hour without data takes the last measurement of the longestHold hours before it, if the data can still arrive.
+    The rates are None when the protons cannot be assessed."""
     now = datetime.now(timezone.utc)
     if sampleTimes[0] > now:
-        return None, "Solar particle events cannot be predicted, so the result of this future flight does not include them."
+        return None, "Solar particle events cannot be predicted, so the result of this future flight does not include them.", None
     if sampleTimes[0] < goesArchiveStart:
-        return None, f"The solar particle dose was not assessed: the proton archive in use starts on {goesArchiveStart:%Y-%m-%d}."
-    isLive = sampleTimes[0] >= now - timedelta(days=7)
+        return None, f"The solar particle dose was not assessed: the proton archive in use starts on {goesArchiveStart:%Y-%m-%d}.", None
+    isLive, isRecent = sampleTimes[0] >= now - timedelta(days=7), sampleTimes[-1] >= now - timedelta(days=recentDays)
+
+    def notAssessed(reason):
+        """Result without rates: a warning for a recent flight, and the reason as a note."""
+        return None, reason, notIncluded if isRecent else None
     try:
         protonTable = goesProtons() if isLive else archivedProtons(sampleTimes[0] - timedelta(days=backgroundDays), sampleTimes[-1])
     except SpaceWeatherError as problem:
-        return None, f"The solar particle dose was not assessed. {problem}"
+        return notAssessed(f"The solar particle dose was not assessed. {problem}")
     protonTable = protonTable.dropna()
-    lastHour = protonTable.index[-1]
-    if not isLive:
-        flightHours = pd.date_range(pd.Timestamp(sampleTimes[0]).floor("1h"), pd.Timestamp(sampleTimes[-1]).floor("1h"), freq="1h")
-        if not flightHours.isin(protonTable.index).all():
-            return None, "The solar particle dose was not assessed: the proton archive has a gap during the flight."
+    flightHours = pd.DatetimeIndex([min(time, now) for time in sampleTimes]).floor("1h")  # hours after now take the present one
+    positions = protonTable.index.searchsorted(flightHours, side="right") - 1
+    measuredHours = protonTable.index[np.maximum(positions, 0)]
+    isMissing = measuredHours != flightHours
+    if isMissing.any() and not isRecent:
+        return notAssessed("The solar particle dose was not assessed: the satellite data have a gap during the flight.")
+    if (positions < 0).any() or (flightHours - measuredHours > pd.Timedelta(hours=longestHold)).any():
+        return None, None, notIncluded
     events = eventHours(protonTable)
-    note = None
-    if len(events) and not events.index.intersection(pd.date_range(pd.Timestamp(sampleTimes[0]).floor("1h"), sampleTimes[-1], freq="1h")).empty:
+    spectra = {}
+    if len(events) and measuredHours.isin(events.index).any():
         try:
             monitorCounts = ouluCounts((events.index[0] - pd.Timedelta(hours=25)).to_pydatetime(), min(events.index[-1] + pd.Timedelta(hours=1), pd.Timestamp(now)).to_pydatetime())
             spectra = hourlySpectra(events, monitorCounts, ouluSurveyCountRate())
         except SpaceWeatherError as problem:
-            return None, f"A solar particle event is in progress, but its dose was not assessed. {problem}"
-    else:
-        spectra = {}
-    rates = np.zeros(len(sampleTimes))
-    for step, sampleTime in enumerate(sampleTimes):
-        hour = min(pd.Timestamp(sampleTime).floor("1h"), lastHour)
-        if hour in spectra:
-            rates[step] = solarDoseRate(spectra[hour], cutoffRigidity[step], path.altitude[step])
-    if pd.Timestamp(sampleTimes[-1]) > lastHour + pd.Timedelta(hours=1):
-        note = f"The flight continues after the last satellite measurement ({lastHour:%Y-%m-%d %H:%M} UTC), which is held until landing."
-    return rates, note
+            return notAssessed(f"A solar particle event is in progress, but its dose was not assessed. {problem}")
+    rates = np.array([solarDoseRate(spectra[hour], cutoffRigidity[step], path.altitude[step]) if hour in spectra else 0.0 for step, hour in enumerate(measuredHours)])
+    note = "The flight has not landed yet, so the last satellite measurement is held until landing." if sampleTimes[-1] > now else None
+    estimate = f"solar particles are taken from the last measurement ({measuredHours[isMissing][0]:%Y-%m-%d %H:%M} UTC)" if isMissing.any() else None
+    return rates, note, estimate

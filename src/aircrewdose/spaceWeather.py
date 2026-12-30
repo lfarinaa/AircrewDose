@@ -2,7 +2,7 @@
 Potsdam, and solar protons from the GOES satellites."""
 import re
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from io import BytesIO, StringIO
@@ -147,24 +147,39 @@ def dailyWIndexTable():
 
 @dataclass(frozen=True)
 class SolarActivity:
-    """Solar activity index wIndex (MV) of a flight, and a sentence that names its source."""
+    """Solar activity index wIndex (MV) of a flight, a sentence that names its source, and whether it is an estimate because the data are missing."""
     wIndex: float
     source: str
+    isMissing: bool = False
+
+
+def recentActivity(now, purpose):
+    """Mean solar activity of the last solar rotation, from the Oulu neutron monitor or, when it cannot be read, from the end of PARMA's daily table. purpose is the last word of its source."""
+    try:
+        counts = ouluCounts(now - timedelta(days=solarRotation), now)
+        return SolarActivity(float(wIndexFromCounts(counts.mean())), f"Oulu neutron monitor, mean of the last {solarRotation} days, taken as the {purpose}")
+    except SpaceWeatherError:
+        latest = dailyWIndexTable().iloc[-solarRotation:]
+        return SolarActivity(float(latest.mean()), f"daily solar activity table of PARMA, mean of the {solarRotation} days until {latest.index[-1]:%Y-%m-%d}, taken as the {purpose}", True)
 
 
 def solarActivity(flightTime):
     """Solar activity for a flight at the given time (Coordinated Universal Time): PARMA's own daily value where its table has one,
     else the Oulu neutron monitor over the 24 hours around the flight (a full day, to average out the daily variation), or, for
-    flights later than the data, over the last solar rotation."""
+    flights later than the data and when the monitor cannot be read, the mean of the last solar rotation."""
     table = dailyWIndexTable()
     day = pd.Timestamp(flightTime.date())
     if day in table.index:
         return SolarActivity(float(table[day]), f"daily solar activity table of PARMA for {flightTime:%Y-%m-%d}")
     now = datetime.now(timezone.utc)
     if flightTime > now + timedelta(hours=1):
-        counts = ouluCounts(now - timedelta(days=solarRotation), now)
-        return SolarActivity(float(wIndexFromCounts(counts.mean())), f"Oulu neutron monitor, mean of the last {solarRotation} days, taken as the forecast")
-    counts = ouluCounts(flightTime - timedelta(hours=24), min(flightTime + timedelta(hours=12), now)).iloc[-24:]
+        return recentActivity(now, "forecast")
+    try:
+        counts = ouluCounts(flightTime - timedelta(hours=24), min(flightTime + timedelta(hours=12), now)).iloc[-24:]
+    except SpaceWeatherError:
+        if day < table.index[-1]:
+            raise
+        return replace(recentActivity(now, "estimate"), isMissing=True)
     return SolarActivity(float(wIndexFromCounts(counts.mean())), f"Oulu neutron monitor, {counts.index[0]:%Y-%m-%d %H:%M} to {counts.index[-1]:%Y-%m-%d %H:%M} UTC")
 
 

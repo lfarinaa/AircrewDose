@@ -51,12 +51,13 @@ def siteCalculator():
     engine.eval((websiteFolder / "flightDose.js").read_text())
     tables = np.fromfile(dataFolder / "models.bin", dtype="<f4").astype(float).tolist()
     cutoffs = np.fromfile(dataFolder / "cutoffs.bin", dtype="<u2").tolist()
-    engine.eval(f"const calculator = createCalculator({(dataFolder / 'models.json').read_text()}, {json.dumps(testWeather())}, "
+    engine.eval(f"const weather = {json.dumps(testWeather())}, calculator = createCalculator({(dataFolder / 'models.json').read_text()}, weather, "
                 f"{(dataFolder / 'airports.json').read_text()}, new Float32Array({tables}), new Uint16Array({cutoffs}));")
 
-    def compute(**fields):
-        """Result for the form fields, or the message of the problem as a string."""
-        return json.loads(engine.eval(f"(() => {{ try {{ return JSON.stringify(calculator({json.dumps(fields)}, {now.timestamp() * 1000})); }} "
+    def compute(clock=now, protonHours=None, **fields):
+        """Result for the form fields at the time clock, or the message of the problem as a string. protonHours replaces that of the space weather."""
+        engine.eval(f"weather.protonHours = {json.dumps(protonHours or testWeather()['protonHours'])}")
+        return json.loads(engine.eval(f"(() => {{ try {{ return JSON.stringify(calculator({json.dumps(fields)}, {clock.timestamp() * 1000})); }} "
                                       "catch (problem) { return JSON.stringify(problem.message); } })()"))
     return compute
 
@@ -122,6 +123,44 @@ def testFlownPathAndProblems(siteCalculator, tmp_path):
     assert "flight levels" in siteCalculator(pathCsv=text.replace("34000", "340").replace("36000", "360").replace("2000\n", "20\n"))
     future = siteCalculator(departure="MAD", arrival="JFK", time="2026-11-20T10:00")
     assert future["solarDose"] is None and "forecast" in future["solarActivitySource"]
+
+
+def testMissingDataGiveAnEstimateAndAWarning(siteCalculator):
+    """The record of the tests ends on 1 February 2026 at 00:00, and the daily activity on 12 November 2026."""
+    route, day = dict(departure="MAD", arrival="JFK"), lambda *date: datetime(*date, tzinfo=timezone.utc)
+    assert siteCalculator(**route, time="2026-01-30T10:00")["warning"] is None
+    late = siteCalculator(clock=day(2026, 2, 2), **route, time="2026-02-01T02:00")
+    assert "Kp is missing" in late["warning"] and "last measurement (2026-01-31 23:00 UTC)" in late["warning"] and "try again tomorrow" in late["warning"] and late["solarDose"] == 0
+    later = siteCalculator(clock=day(2026, 2, 5), **route, time="2026-02-03T10:00")
+    assert "solar particles is not included" in later["warning"] and later["solarDose"] is None and later["effectiveDose"] > 0
+    noMonitor = siteCalculator(clock=day(2026, 11, 22), **route, time="2026-11-20T10:00")
+    assert "mean of the last 27 days" in noMonitor["warning"] and noMonitor["solarActivityIndex"] == 80
+    assert siteCalculator(clock=day(2026, 11, 18), **route, time="2026-11-20T10:00")["warning"] is None  # a future flight
+    hours = testWeather()["protonHours"]
+    oldGap = siteCalculator(**route, time="2025-06-03T10:00", protonHours="0" * 2000 + hours[2000:])
+    assert oldGap["warning"] is None and oldGap["solarDose"] is None and any("missing during the flight" in note for note in oldGap["notes"])
+
+
+def testUpdateKeepsEarlierDataOfFailedSources(monkeypatch):
+    """Without the archive and the live files the proton record stays as it was, and a failed source is named; without an earlier record the update fails."""
+    sys.path.insert(0, str(websiteFolder))
+    import updateWeather
+
+    def refuse(*arguments):
+        """A source that does not answer."""
+        raise updateWeather.weather.SpaceWeatherError("403")
+    monkeypatch.setattr(updateWeather.weather, "archivedProtons", refuse)
+    monkeypatch.setattr(updateWeather.weather, "goesProtons", refuse)
+    earlier, failedSources = testWeather(), []
+    earlier["protonHours"] = earlier["protonHours"][:-30] + "2" + "1" * 29
+    lastEvent = pd.Timestamp("2026-02-01") - pd.Timedelta(hours=30)
+    earlier["spectra"][f"{lastEvent:%Y-%m-%dT%H}"] = [1.0, 4.0, None, None]
+    assert updateWeather.protonRecord(earlier, pd.Timestamp("2026-02-01T05:00", tz="UTC"), failedSources) == (earlier["protonHours"], earlier["spectra"])
+    assert failedSources == ["GOES proton archive", "Live GOES protons"]
+    with pytest.raises(updateWeather.weather.SpaceWeatherError):
+        updateWeather.protonRecord(None, pd.Timestamp("2026-02-01", tz="UTC"), [])
+    start, hourly, forecast = updateWeather.earlierActivity({"wHourlyStart": "2026-01-01", "wHourly": list(range(72)), "wForecast": 80.0}, pd.Timestamp("2026-01-01", tz="UTC"))
+    assert (start, hourly[0], len(hourly), forecast) == ("2026-01-02", 24, 48, 80.0)
 
 
 def testSiteContactsNobodyElse():

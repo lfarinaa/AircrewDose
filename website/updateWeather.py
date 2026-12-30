@@ -7,7 +7,10 @@ The page always loads the whole file, so that not even the server of the web sit
   - protonHours: for every hour from protonStart, 0 without satellite data, 1 quiet, 2 with solar protons,
   - spectra: the proton spectrum of each hour with solar protons [amplitude, spectral index, break rigidity (GV), index above the break or null].
 
-An earlier file is extended: past hours of protons stay as they are, except for the last refreshedDays days. --full starts from nothing."""
+  - failedSources: the sources that could not be read in this run.
+
+An earlier file is extended: past hours of protons stay as they are, except for the last refreshedDays days. A source that cannot be read keeps its earlier values, and a later run
+fills the gap. --full starts from nothing."""
 import argparse
 import json
 import sys
@@ -28,6 +31,7 @@ firstYear = 1951           # first year of the daily activity table of PARMA
 refreshedDays = 4          # Placeholder: days whose proton data are read again, because the archive appears with a delay
 kpRefreshedDays = 100      # Placeholder: days whose Kp is read again; definitive values replace the first ones within about two months
 hour = pd.Timedelta(hours=1)
+unreadable = (weather.SpaceWeatherError, ValueError, KeyError)  # problems of a source: no answer, or an answer in another form
 
 
 def readKp(start, end):
@@ -85,28 +89,45 @@ def assessTable(table, hours, now):
     return states
 
 
-def protonRecord(previous, now):
-    """protonHours and spectra up to the last measurement."""
+def orEarlier(name, read, earlier, failedSources):
+    """The result of the function read or, when its source cannot be read, the values of the earlier file; name is then added to failedSources. Without an earlier file the problem is raised."""
+    try:
+        return read()
+    except unreadable as problem:
+        if earlier is None:
+            raise
+        failedSources.append(name)
+        print(f"::warning::{name} could not be read, so its earlier values stay: {problem}")
+        return earlier
+
+
+def protonRecord(previous, now, failedSources):
+    """protonHours and spectra up to the last measurement. Hours that no source gives keep their earlier state. Sources that cannot be read are added to failedSources."""
     start = pd.Timestamp(weather.goesArchiveStart)
-    states, spectra, firstDay = "", {}, start
+    states, spectra, firstDay, earlierHours, earlierSpectra = "", {}, start, "", {}
     if previous:
-        recordEnd = start + len(previous["protonHours"]) * hour
+        earlierHours, earlierSpectra = previous["protonHours"], previous["spectra"]
+        recordEnd = start + len(earlierHours) * hour
         firstDay = max(start, min(recordEnd.floor("D"), now.floor("D") - pd.Timedelta(days=refreshedDays)))  # an old record is extended from its end, without a gap
         states = previous["protonHours"][:int((firstDay - start) / hour)].ljust(int((firstDay - start) / hour), "0")
         spectra = {time: values for time, values in previous["spectra"].items() if pd.Timestamp(time, tz="UTC") < firstDay}
-    assessed = protonDays(list(pd.date_range(firstDay, now.floor("D"), freq="D")), now)
-    try:
-        live = weather.goesProtons().dropna()
-        lastArchived = max(assessed, default=firstDay - hour)
-        assessed.update(assessTable(live, live.index[live.index > lastArchived], now))
-    except weather.SpaceWeatherError as problem:
-        print(f"No live protons: {problem}")
-    for time in pd.date_range(firstDay, max(assessed, default=firstDay), freq="h"):
+    assessed = orEarlier("GOES proton archive", lambda: protonDays(list(pd.date_range(firstDay, now.floor("D"), freq="D")), now), {} if previous else None, failedSources)
+    live = orEarlier("Live GOES protons", lambda: weather.goesProtons().dropna(), pd.DataFrame(), failedSources)
+    if len(live):
+        assessed.update(assessTable(live, live.index[live.index > max(assessed, default=firstDay - hour)], now))
+    lastHour = max(max(assessed, default=firstDay - hour), start + (len(earlierHours) - 1) * hour)
+    for time in pd.date_range(firstDay, lastHour, freq="h"):
+        position, name = int((time - start) / hour), f"{time:%Y-%m-%dT%H}"
+        if time not in assessed and earlierHours[position:position + 1] in ("1", "2"):
+            states += earlierHours[position]
+            if name in earlierSpectra:
+                spectra[name] = earlierSpectra[name]
+            continue
         spectrum = assessed.get(time)
         states += "0" if time not in assessed else "1" if spectrum is None else "2"
         if spectrum is not None:
             upperBreak = None if spectrum.highIndex is None else spectrum.breakRigidity
-            spectra[f"{time:%Y-%m-%dT%H}"] = [spectrum.amplitude, spectrum.spectralIndex, upperBreak, spectrum.highIndex]
+            spectra[name] = [spectrum.amplitude, spectrum.spectralIndex, upperBreak, spectrum.highIndex]
     return states, spectra
 
 
@@ -125,6 +146,14 @@ def hourlyActivity(models, tableEnd, now):
     return f"{start:%Y-%m-%d}", hourly, toWIndex(counts[counts.index >= now - pd.Timedelta(days=weather.solarRotation)].mean())
 
 
+def earlierActivity(previous, tableEnd):
+    """The activity values of the earlier file, shifted to a table of PARMA that may end later, or None without a file."""
+    if not previous:
+        return None
+    start = tableEnd + pd.Timedelta(days=1)
+    return f"{start:%Y-%m-%d}", previous["wHourly"][max(0, int((start - pd.Timestamp(previous["wHourlyStart"], tz="UTC")) / hour)):], previous["wForecast"]
+
+
 def main():
     """Builds or extends the file."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -133,13 +162,16 @@ def main():
     previous = json.loads(outputFile.read_text()) if outputFile.exists() and not parser.parse_args().full else None
     models = json.loads((dataFolder / "models.json").read_text())
     now = pd.Timestamp(datetime.now(timezone.utc))
+    failedSources = []
     with ThreadPoolExecutor(3) as executor:
         tableEnd = pd.Timestamp(models["wDailyEnd"], tz="UTC")
-        kp, protons, activity = executor.submit(kpText, previous, now), executor.submit(protonRecord, previous, now), executor.submit(hourlyActivity, models, tableEnd, now)
+        kp, protons, activity = (
+            executor.submit(orEarlier, "Kp index", lambda: kpText(previous, now), previous and previous["kp"], failedSources), executor.submit(protonRecord, previous, now, failedSources),
+            executor.submit(orEarlier, "Oulu neutron monitor", lambda: hourlyActivity(models, tableEnd, now), earlierActivity(previous, tableEnd), failedSources))
         protonHours, spectra = protons.result()
         wHourlyStart, wHourly, wForecast = activity.result()
         record = {"updated": f"{now:%Y-%m-%dT%H:%M}", "kpStart": f"{firstYear}-01-01", "kp": kp.result(), "wHourlyStart": wHourlyStart, "wHourly": wHourly, "wForecast": wForecast,
-                  "protonStart": f"{weather.goesArchiveStart:%Y-%m-%d}", "protonHours": protonHours, "spectra": spectra}
+                  "protonStart": f"{weather.goesArchiveStart:%Y-%m-%d}", "protonHours": protonHours, "spectra": spectra, "failedSources": failedSources}
     temporaryFile = outputFile.with_suffix(".new")
     temporaryFile.write_text(json.dumps(record, separators=(",", ":")))
     temporaryFile.replace(outputFile)

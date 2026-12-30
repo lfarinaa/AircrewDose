@@ -25,7 +25,7 @@ The calculator is online at <https://lfarinaa.github.io/AircrewDose/>. The scrip
 | `python website/buildSite.py` | writes the pages to `website/site/` |
 | `python website/compareWithInstalled.py` | prints the results of both versions for ten flights |
 
-The dose rates are interpolated in tables of solar activity, cutoff rigidity and altitude. On ten flights between 2015 and 2027 the galactic dose agreed with the installed calculator within 1 %, the solar dose within 0.1 % and CARI-7A within 1.5 %. The workflow `.github/workflows/website.yml` publishes the site on GitHub Pages and refreshes the record every hour. The first run extends the record in `website/startingWeather.json`. PARMA, MAIRE+ and the Neutron Monitor Database allow non-commercial use only, so the site must stay free and without advertisements.
+The dose rates are interpolated in tables of solar activity, cutoff rigidity and altitude. On ten flights between 2015 and 2027 the galactic dose agreed with the installed calculator within 1 %, the solar dose within 0.1 % and CARI-7A within 1.5 %. The workflow `.github/workflows/website.yml` publishes the site on GitHub Pages. It asks for an update of the record every 15 minutes and skips it when the record is younger than 50 minutes. GitHub leaves out many of these runs, so the record can be some hours old. A source that cannot be read keeps its earlier values until a later run. The first run extends the record in `website/startingWeather.json`. PARMA, MAIRE+ and the Neutron Monitor Database allow non-commercial use only, so the site must stay free and without advertisements.
 
 GitHub hosts the site and stores the internet address of visitors for security purposes. All visitors load the same files with the complete record, so the server learns neither the flight nor its date.
 
@@ -50,6 +50,17 @@ On days with a ground-level event, solar particles also raise the count rate of 
 **Other codes.** CARI-7A, the code of the United States Federal Aviation Administration, is run through OpenCARI for the same path, when its data package is installed (`tools/fetchData.sh --with-cari`). It covers galactic cosmic rays outside the aircraft, so it is listed next to the result of PARMA without the aircraft. It is also given with the older effective dose of ICRP Publication 60, which weights protons more. For the 23 airport pairs of EURADOS Report 2012-03 the published medians are shown as well; they belong to the routes and dates of that report and use the older definition.
 
 **Assumed paths.** Without waypoints, the path is the great circle between the airports with a typical long-haul climb, cruise steps and descent. Airlines often fly longer and different routes, so a flown path is better. The cruise levels are placeholders, and short-haul flights should give `--level` and `--duration`.
+
+### Missing space weather data
+Recent measurements can be missing because they are not published yet or a source cannot be read. The calculator then uses an estimate, and a red warning above the result names it and asks to try again the next day.
+
+| Missing data | Estimate |
+|---|---|
+| solar activity | the mean of the last 27 days (one rotation of the Sun) |
+| Kp | a quiet magnetic field, which makes the dose of a flight during a magnetic storm too low |
+| solar protons | the last measurement, for up to 24 hours; after that the dose from solar particles is left out |
+
+The solar activity comes from the end of PARMA's table when the installed version cannot read the Oulu monitor. Old gaps that will not be filled give a note instead of the warning. Future flights use the mean activity as a forecast and have no solar particle dose.
 
 ## The person
 The effective dose is defined for a reference person, and it is the quantity of the legal limits. The calculator therefore never changes it with personal data.

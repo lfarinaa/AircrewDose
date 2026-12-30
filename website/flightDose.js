@@ -72,20 +72,22 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
 
   // ---- Space weather
 
+  const longestHold = 24, recentDays = 4; // Placeholder: hours that the last proton measurement is used for, and days for which missing data can still arrive (updateWeather.py, refreshedDays)
+
   /** Kp at a time, or null when it is unknown. */
   function kpAt(time) {
     const code = weather.kp.charCodeAt(Math.floor((time - parseDay(weather.kpStart)) / (3 * hourLength)));
     return code >= 48 && code <= 48 + 27 ? (code - 48) / 3 : null;
   }
 
-  /** Solar activity index of a flight and the sentence that names its source (spaceWeather.py, solarActivity). */
-  function solarActivity(time) {
+  /** Solar activity index of a flight, the sentence that names its source, and whether it is an estimate for a past flight without data (spaceWeather.py, solarActivity). */
+  function solarActivity(time, now) {
     const daily = models.wDaily[Math.floor((time - parseDay(models.wStart)) / dayLength)];
     if (daily !== undefined && daily !== null) return { wIndex: daily / 10, source: `daily solar activity table of PARMA for ${formatDay(time)}` };
     const hourly = weather.wHourly[Math.floor((time - parseDay(weather.wHourlyStart)) / hourLength)];
     if (hourly !== undefined && hourly !== null) return { wIndex: hourly, source: `Oulu neutron monitor, 24 hours around ${formatHour(time)} UTC` };
-    if (time < Date.parse(weather.updated + "Z") - dayLength) throw new Error("There is no solar activity record for this date. The record starts in 1951.");
-    return { wIndex: weather.wForecast, source: "Oulu neutron monitor, mean of the last 27 days, taken as the forecast" };
+    if (time < parseDay(weather.wHourlyStart)) throw new Error("There is no solar activity record for this date. The record starts in 1951.");
+    return { wIndex: weather.wForecast, isMissing: time <= now && (hourly === undefined || time > now - recentDays * dayLength), source: `Oulu neutron monitor, mean of the last 27 days, taken as the ${time <= now ? "estimate" : "forecast"}` };
   }
 
   // ---- Solar particles (solarParticleDose.py)
@@ -113,18 +115,22 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
     return Math.PI * rate;
   }
 
-  /** Solar particle dose rates along the path, or null when they cannot be assessed, and a note or null. */
+  /** Solar particle dose rates along the path, or null when they cannot be assessed, a note or null, and for missing data that can still arrive the words for the warning. */
   function solarRates(path, storedCutoffs, now) {
-    const start = parseDay(weather.protonStart), lastHour = weather.protonHours.length - 1, hourOf = time => Math.floor((time - start) / hourLength), first = hourOf(path[0].time), last = hourOf(path.at(-1).time);
+    const start = parseDay(weather.protonStart), lastHour = weather.protonHours.length - 1, hourOf = time => Math.floor((time - start) / hourLength), last = hourOf(Math.min(path.at(-1).time, now));
     if (path[0].time > now) return [null, "Solar particle events cannot be predicted, so the result of this future flight does not include them."];
     if (path[0].time < start) return [null, `The solar particle dose was not assessed: the proton archive in use starts on ${weather.protonStart}.`];
-    if (first > lastHour) return [null, `The solar particle dose was not assessed: the satellite data of this web site end at ${formatHour(start + (lastHour + 1) * hourLength)} UTC.`];
-    if (weather.protonHours.slice(first, last + 1).includes("0")) return [null, "The solar particle dose was not assessed: satellite or neutron monitor data are missing during the flight."];
+    const isMeasured = hour => hour <= lastHour && weather.protonHours[hour] !== "0";
+    /** The hour itself or the last measured one before it, or -1 when that is more than longestHold hours earlier. */
+    const measuredHour = hour => { for (let earlier = hour; earlier >= Math.max(0, hour - longestHold); earlier--) if (isMeasured(earlier)) return earlier; return -1; };
+    const missing = path.map(point => hourOf(point.time)).filter(hour => hour <= last && !isMeasured(hour));
+    if (missing.length && missing[0] < hourOf(now) - recentDays * 24 && missing[0] <= lastHour) return [null, "The solar particle dose was not assessed: satellite or neutron monitor data are missing during the flight."];
+    if (path.some(point => measuredHour(Math.min(hourOf(point.time), last)) < 0)) return [null, null, "the dose from solar particles is not included"];
     const rates = path.map((point, index) => {
-      const spectrum = weather.spectra[new Date(start + Math.min(hourOf(point.time), lastHour) * hourLength).toISOString().slice(0, 13)];
+      const spectrum = weather.spectra[new Date(start + measuredHour(Math.min(hourOf(point.time), last)) * hourLength).toISOString().slice(0, 13)];
       return spectrum ? solarDoseRate(spectrum, storedCutoffs[index], point.altitude) : 0;
     });
-    return [rates, last > lastHour ? `The flight continues after the last satellite measurement (${formatHour(start + lastHour * hourLength)} UTC), which is held until landing.` : null];
+    return [rates, path.at(-1).time > now ? "The flight has not landed yet, so the last satellite measurement is held until landing." : null, missing.length ? `solar particles are taken from the last measurement (${formatHour(start + measuredHour(missing[0]) * hourLength)} UTC)` : null];
   }
 
   // ---- Path (flightPath.py)
@@ -243,33 +249,40 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
     return [["solar minimum", "SolarMinimum"], ["solar maximum", "SolarMaximum"]].map(([label, key]) => ({ name: `Median of the codes in EURADOS 2012, ${label}`, effectiveDose: flight["effectiveDose" + key], ambientDose: flight["ambientDose" + key], note }));
   }
 
+  /** The warning for a flight whose space weather data have not all arrived, or null (calculator.py, warningText). */
+  const warningText = estimates => estimates.length ? `This result is an estimate, because some space weather data for this flight have not arrived yet: ${estimates.join("; ")}. Please try again tomorrow.` : null;
+
   // ---- The flight (calculator.py)
 
   return function computeFlight(fields, now = Date.now()) {
     const person = personFactors(fields.sex, Number(fields.height), Number(fields.weight)), mass = Number(fields.mass) || models.defaultMass, notes = [];
     if (mass <= 0 || mass >= 1000) throw new Error("The aircraft mass must be between 0 and 1000 tonnes");
     const { points: path, description } = fields.pathCsv ? flownPath(fields.pathCsv) : assumedPath(fields);
-    const middle = new Date(path[Math.floor(path.length / 2)].time), activity = solarActivity(middle.getTime());
+    const middle = new Date(path[Math.floor(path.length / 2)].time), activity = solarActivity(middle.getTime(), now), estimates = [];
     const year = middle.getUTCFullYear() + Math.floor((middle.getTime() - Date.UTC(middle.getUTCFullYear(), 0, 1)) / dayLength) / 365.25;
     const kps = path.map(point => point.time > now ? null : kpAt(point.time));
-    if (kps.includes(null)) notes.push("The geomagnetic index Kp is unknown for part of the flight, and a quiet field is assumed there.");
+    if (activity.isMissing) estimates.push("solar activity is the mean of the last 27 days");
+    const kpRecordEnd = parseDay(weather.kpStart) + weather.kp.length * 3 * hourLength;
+    if (path.some((point, index) => kps[index] === null && point.time <= now && point.time > Math.min(kpRecordEnd, now - recentDays * dayLength))) estimates.push("the magnetic field is assumed to be quiet, because its index Kp is missing");
+    else if (kps.includes(null)) notes.push("The geomagnetic index Kp is unknown for part of the flight, and a quiet field is assumed there.");
     if (person && person.isOutside) notes.push("The height and weight are outside the range of the simulated bodies, so the size correction is an extrapolation.");
     const quietCutoffs = path.map(point => quietCutoff(point.latitude, point.longitude, year)), cutoffRigidities = quietCutoffs.map((cutoff, index) => stormCutoff(cutoff, kps[index] ?? 0));
     /** Dose from dose rates along the path, with the trapezoidal rule. */
     const integrate = rates => rates.reduce((sum, rate, index) => index ? sum + (rate + rates[index - 1]) / 2 * (path[index].elapsed - path[index - 1].elapsed) / 60 : 0, 0);
     const aircraft = aircraftEffect(mass), ratesAlong = (wIndex, cutoffList, effect) => path.map((point, index) => galacticRates(wIndex, cutoffList[index], point.altitude, effect));
     const galactic = ratesAlong(activity.wIndex, cutoffRigidities, aircraft), outside = ratesAlong(activity.wIndex, cutoffRigidities, null), total = (rates, name) => integrate(rates.map(rate => rate[name]));
-    const [solar, solarNote] = solarRates(path, cutoffRigidities, now);
+    const [solar, solarNote, solarEstimate] = solarRates(path, cutoffRigidities, now);
+    if (solarEstimate) estimates.push(solarEstimate);
     if (solarNote) notes.push(solarNote);
     if (solar && Math.max(...solar) > 0) notes.push("The solar particle dose is known to a factor of about 2. The stated uncertainty covers only the galactic part.");
-    if (now - Date.parse(weather.updated + "Z") > 2 * dayLength && path.at(-1).time > Date.parse(weather.updated + "Z")) notes.push(`The space weather record of this web site was last updated on ${weather.updated.slice(0, 10)}.`);
+    if (now - Date.parse(weather.updated + "Z") > 2 * dayLength && path[0].time > now) notes.push(`The space weather record of this web site was last updated on ${weather.updated.slice(0, 10)}.`);
     const galacticDose = total(galactic, "effectiveDose"), solarDose = solar && integrate(solar), effectiveDose = galacticDose + (solarDose || 0), names = models.columns.filter(name => name !== "ambientDose");
     const personalDose = person ? effectiveDose * person.sexFactor * (person.size ? person.size.factor : 1) : null;
     if (person && person.size) for (const change of Object.values(person.size.changes)) { change.dose = change.relative * personalDose; change.doseUncertainty = change.relativeUncertainty * personalDose; }
     const known = kps.filter(kp => kp !== null), solarOrZero = solar || path.map(() => 0);
     return { path: description, effectiveDose, galacticDose, uncertainty: models.modelUncertainty * galacticDose, solarDose, ambientDose: total(galactic, "ambientDose"), personalDose, sex: fields.sex || null,
       size: person && person.size, pregnant: Boolean(fields.pregnant), speciesDoses: Object.fromEntries(names.map(name => [name, total(galactic, name)])), solarActivityIndex: activity.wIndex, solarActivitySource: activity.source,
-      highestKp: known.length ? Math.max(...known) : null, notes, solarCycleDoses: Object.fromEntries(Object.entries(models.cycleWIndices).map(([name, wIndex]) => [name, total(ratesAlong(wIndex, quietCutoffs, aircraft), "effectiveDose")])),
+      highestKp: known.length ? Math.max(...known) : null, notes, warning: warningText(estimates), solarCycleDoses: Object.fromEntries(Object.entries(models.cycleWIndices).map(([name, wIndex]) => [name, total(ratesAlong(wIndex, quietCutoffs, aircraft), "effectiveDose")])),
       standardCodes: [{ name: "This calculator (PARMA 4), outside the aircraft", effectiveDose: total(outside, "effectiveDose"), ambientDose: total(outside, "ambientDose"), note: "It covers the galactic part, as the codes below do." },
         ...cariDoses(path, integrate, quietCutoffs, kps), ...publishedDoses(path)],
       profile: { speciesRates: Object.fromEntries(names.map(name => [name, galactic.map(rate => rate[name])])), solarRate: solarOrZero, hours: path.map(point => point.elapsed / 60), latitude: path.map(point => point.latitude),
