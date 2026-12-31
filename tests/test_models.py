@@ -201,6 +201,15 @@ def testPageStaysLocal():
     assert "default-src 'none'" in webPage.securityPolicy and "connect-src 'self'" in webPage.securityPolicy
 
 
+def testAircraftMenuMatchesTheManual():
+    """Every aircraft type of the page has the mass of the manual's table: the mean of the maximum take-off and landing masses, to 1 t."""
+    import re
+    menu = sorted((name, int(mass)) for mass, name in re.findall(r'<option value="(\d+)">([^<]+)</option>', webPage.pageFile.read_text()))
+    rows = re.findall(r"^\| ([^|]+) \| ([\d.]+) \| ([\d.]+) \| (\d+) \|$", (repositoryFolder / "docs" / "MANUAL.md").read_text(), re.MULTILINE)
+    assert len(menu) > 20 and menu == sorted((name, int(mass)) for name, _, _, mass in rows)
+    assert all(abs((float(takeOff) + float(landing)) / 2 - int(mass)) <= 0.5 for _, takeOff, landing, mass in rows)
+
+
 def testProfileSplitsTheDoseByParticle():
     """The dose rates by particle add up to the galactic dose rate, and their integrals to the doses by particle."""
     dose = computeFlightDose(assumedFlightPath("MAD", "JFK", departureTime), wIndex=70.0, kpIndex=0.0, useLiveProtons=False, withComparisons=False)

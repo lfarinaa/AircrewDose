@@ -51,6 +51,46 @@ On days with a ground-level event, solar particles also raise the count rate of 
 
 **Assumed paths.** Without waypoints, the path is the great circle between the airports with a typical long-haul climb, cruise steps and descent. Airlines often fly longer and different routes, so a flown path is better. The cruise levels are placeholders, and short-haul flights should give `--level` and `--duration`.
 
+### Mass of the aircraft
+
+The mass of the aircraft enters only the neutron flux in the cockpit, which PARMA describes for an Airbus A340 of 245 t and scales with the mass. The calculator uses 245 t unless another mass is given. For a flight in an aircraft of 70 t this default gives an effective dose about 8 % too low, according to the same formula.
+
+The menu "Aircraft type" of the page fills in a mass, which can still be edited. A flight usually takes place at a mass between the maximum take-off mass and the maximum landing mass, so the menu uses the mean of the two, rounded to 1 t. It gives 233 t for the A340-300, close to the 245 t of PARMA. The real mass depends on the load, the fuel and the variant of the aircraft. An error of 10 % in the mass changes the effective dose by at most about 1.5 %.
+
+| Aircraft | Maximum take-off mass (t) | Maximum landing mass (t) | Mass in the menu (t) |
+|---|---|---|---|
+| Airbus A319 | 75.5 | 62.5 | 69 |
+| Airbus A320 | 78 | 66 | 72 |
+| Airbus A320neo | 79 | 66 | 73 |
+| Airbus A321 | 93.5 | 77.8 | 86 |
+| Airbus A321neo | 97 | 77.8 | 87 |
+| Airbus A330-200 | 230 | 182 | 206 |
+| Airbus A330-300 | 242 | 188 | 215 |
+| Airbus A340-300 | 276 | 190 | 233 |
+| Airbus A350-900 | 280 | 205 | 243 |
+| Airbus A350-1000 | 322 | 236 | 279 |
+| Airbus A380-800 | 560 | 386 | 473 |
+| Boeing 737-700 | 70 | 58.6 | 64 |
+| Boeing 737-800 | 79 | 66.3 | 73 |
+| Boeing 737-900 | 85.1 | 71.3 | 78 |
+| Boeing 737 MAX 8 | 82 | 66.3 | 74 |
+| Boeing 747-400 | 396.8 | 260.3 | 329 |
+| Boeing 747-8 | 447.7 | 312.1 | 380 |
+| Boeing 757-200 | 115.6 | 92.2 | 104 |
+| Boeing 767-300 | 158.7 | 136 | 147 |
+| Boeing 777-200ER | 297 | 213 | 255 |
+| Boeing 777-300ER | 351.5 | 251.3 | 301 |
+| Boeing 787-8 | 228 | 172 | 200 |
+| Boeing 787-9 | 254 | 193 | 224 |
+| ATR 72-600 | 23 | 22.35 | 23 |
+| CRJ900 | 37.421 | 33.34 | 35 |
+| Embraer 170 | 34.2 | 32.8 | 34 |
+| Embraer 175 | 38.79 | 34 | 36 |
+| Embraer 190 | 50.3 | 43 | 47 |
+| Embraer 195 | 50.79 | 45 | 48 |
+
+The masses come from the open aircraft database [OpenAP](https://github.com/junzis/openap) (Sun et al. 2020), except those of the A350-1000 (type certificate data sheet EASA.A.151 of the European Union Aviation Safety Agency) and the ATR 72-600 (data sheet of the manufacturer).
+
 ### Missing space weather data
 Recent measurements can be missing because they are not published yet or a source cannot be read. The calculator then uses an estimate, and a red warning above the result names it and asks to try again the next day.
 
