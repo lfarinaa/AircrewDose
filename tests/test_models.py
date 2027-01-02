@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 import pytest
+import requests
 
 from aircrewdose import Pilot, assumedFlightPath, computeFlightDose, readFlightPath
 from aircrewdose import geomagnetism, neutronMonitor, solarParticleDose, spaceWeather, webPage
@@ -303,3 +304,23 @@ def testForecastFilesAreRead(monkeypatch):
     files["noaa-scales.json"] = '{"message":"moved"}'
     with pytest.raises(spaceWeather.SpaceWeatherError):
         spaceWeather.stormForecast()
+
+
+def testNewMonthOfTheProtonArchive(monkeypatch, tmp_path):
+    """A month without a folder (status 404) counts as days without data, and any other refusal as an unreadable source."""
+    status = {"code": 404}
+
+    def refuse(address, **options):
+        """Answer of a server that has no such folder or refuses."""
+        response = requests.Response()
+        response.status_code, response.url = status["code"], address
+        return response
+    monkeypatch.setattr(spaceWeather, "cacheFolder", tmp_path)
+    monkeypatch.setattr(spaceWeather.requests, "get", refuse)
+    spaceWeather.archiveListing.cache_clear()
+    with pytest.raises(spaceWeather.MissingDayError):
+        spaceWeather.archivedProtonDay(datetime(2027, 1, 1, tzinfo=timezone.utc))
+    status["code"] = 403
+    with pytest.raises(spaceWeather.SpaceWeatherError) as refusal:
+        spaceWeather.archivedProtonDay(datetime(2027, 1, 1, tzinfo=timezone.utc))
+    assert not isinstance(refusal.value, spaceWeather.MissingDayError)

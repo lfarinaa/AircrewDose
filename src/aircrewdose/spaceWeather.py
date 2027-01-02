@@ -275,7 +275,13 @@ def archivedProtonDay(day):
         table.index = pd.to_datetime(table.index, utc=True)
         return table
     folder = f"{goesArchiveAddress}{day:%Y}/{day:%m}/"
-    versions = re.findall(rf"sci_sgps-l2-avg5m_g19_d{day:%Y%m%d}_v[\d-]+\.nc", archiveListing(folder))
+    try:
+        listing = archiveListing(folder)
+    except SpaceWeatherError as problem:
+        if getattr(getattr(problem.__cause__, "response", None), "status_code", None) != 404:
+            raise
+        listing = ""  # the folder of a month appears with its first file
+    versions = re.findall(rf"sci_sgps-l2-avg5m_g19_d{day:%Y%m%d}_v[\d-]+\.nc", listing)
     if not versions:
         raise MissingDayError(f"The GOES archive has no protons for {day:%Y-%m-%d}")
     response = request(folder + max(versions))
