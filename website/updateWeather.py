@@ -5,6 +5,7 @@ The page always loads the whole file, so that not even the server of the web sit
     from the Oulu neutron monitor for the hours from wHourlyStart (MV), and wForecast, the mean of the last solar rotation,
   - kp: the Kp index in thirds (0 to 27) of every 3-hour interval from kpStart, one character each (the character '0' plus the value, '~' without data),
   - protonHours: for every hour from protonStart, 0 without satellite data, 1 quiet, 2 with solar protons,
+  - kpForecast: the Kp index in the three-day forecast of NOAA [start of the first 3-hour interval, values or null], and stormChances, its chance (%) of a solar radiation storm by day,
   - spectra: the proton spectrum of each hour with solar protons [amplitude, spectral index, break rigidity (GV), index above the break or null].
 
   - failedSources: the sources that could not be read in this run.
@@ -53,6 +54,12 @@ def kpText(previous, now):
         return kept + readKp(start, now)
     middle = pd.Timestamp(year=1990, month=1, day=1, tz="UTC")  # two requests of moderate size
     return readKp(start, middle - pd.Timedelta(hours=3)) + readKp(middle, now)
+
+
+def noaaForecast():
+    """The present forecast of NOAA in the form of the file: kpForecast and stormChances."""
+    forecast = weather.stormForecast()
+    return [f"{forecast.kp.index[0]:%Y-%m-%dT%H:%M}", [None if np.isnan(value) else round(float(value), 2) for value in forecast.kp]], forecast.stormChances
 
 
 def protonDays(days, now):
@@ -163,14 +170,17 @@ def main():
     models = json.loads((dataFolder / "models.json").read_text())
     now = pd.Timestamp(datetime.now(timezone.utc))
     failedSources = []
-    with ThreadPoolExecutor(3) as executor:
+    with ThreadPoolExecutor(4) as executor:
         tableEnd = pd.Timestamp(models["wDailyEnd"], tz="UTC")
         kp, protons, activity = (
             executor.submit(orEarlier, "Kp index", lambda: kpText(previous, now), previous and previous["kp"], failedSources), executor.submit(protonRecord, previous, now, failedSources),
             executor.submit(orEarlier, "Oulu neutron monitor", lambda: hourlyActivity(models, tableEnd, now), earlierActivity(previous, tableEnd), failedSources))
+        earlierForecast = (previous["kpForecast"], previous["stormChances"]) if previous and "kpForecast" in previous else (None, {})
+        forecast = executor.submit(orEarlier, "NOAA forecast", noaaForecast, earlierForecast, failedSources)
         protonHours, spectra = protons.result()
+        kpForecast, stormChances = forecast.result()
         wHourlyStart, wHourly, wForecast = activity.result()
-        record = {"updated": f"{now:%Y-%m-%dT%H:%M}", "kpStart": f"{firstYear}-01-01", "kp": kp.result(), "wHourlyStart": wHourlyStart, "wHourly": wHourly, "wForecast": wForecast,
+        record = {"updated": f"{now:%Y-%m-%dT%H:%M}", "kpStart": f"{firstYear}-01-01", "kp": kp.result(), "kpForecast": kpForecast, "stormChances": stormChances, "wHourlyStart": wHourlyStart, "wHourly": wHourly, "wForecast": wForecast,
                   "protonStart": f"{weather.goesArchiveStart:%Y-%m-%d}", "protonHours": protonHours, "spectra": spectra, "failedSources": failedSources}
     temporaryFile = outputFile.with_suffix(".new")
     temporaryFile.write_text(json.dumps(record, separators=(",", ":")))

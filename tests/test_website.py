@@ -54,9 +54,9 @@ def siteCalculator():
     engine.eval(f"const weather = {json.dumps(testWeather())}, calculator = createCalculator({(dataFolder / 'models.json').read_text()}, weather, "
                 f"{(dataFolder / 'airports.json').read_text()}, new Float32Array({tables}), new Uint16Array({cutoffs}));")
 
-    def compute(clock=now, protonHours=None, **fields):
-        """Result for the form fields at the time clock, or the message of the problem as a string. protonHours replaces that of the space weather."""
-        engine.eval(f"weather.protonHours = {json.dumps(protonHours or testWeather()['protonHours'])}")
+    def compute(clock=now, protonHours=None, forecast=None, **fields):
+        """Result for the form fields at the time clock, or the message of the problem as a string. protonHours replaces that of the space weather, and forecast holds kpForecast and stormChances."""
+        engine.eval(f"weather.protonHours = {json.dumps(protonHours or testWeather()['protonHours'])}; Object.assign(weather, {json.dumps(forecast or dict(kpForecast=None, stormChances={}))})")
         return json.loads(engine.eval(f"(() => {{ try {{ return JSON.stringify(calculator({json.dumps(fields)}, {clock.timestamp() * 1000})); }} "
                                       "catch (problem) { return JSON.stringify(problem.message); } })()"))
     return compute
@@ -139,6 +139,22 @@ def testMissingDataGiveAnEstimateAndAWarning(siteCalculator):
     hours = testWeather()["protonHours"]
     oldGap = siteCalculator(**route, time="2025-06-03T10:00", protonHours="0" * 2000 + hours[2000:])
     assert oldGap["warning"] is None and oldGap["solarDose"] is None and any("missing during the flight" in note for note in oldGap["notes"])
+
+
+def testFutureFlightFollowsTheForecast(siteCalculator):
+    """Kp and the chance of a solar storm come from the forecast, with the same dose as in the installed version."""
+    route = dict(departure="MAD", arrival="JFK")
+    forecast = dict(kpForecast=["2026-01-31T00:00", [1.0] * 12 + [6.0] * 12], stormChances={"2026-02-02": 30.0})
+    storm, quiet = (siteCalculator(**route, time="2026-02-02T10:00", forecast=used) for used in (forecast, None))
+    assert storm["kpIsForecast"] and storm["highestKp"] == 6 and storm["stormChances"] == {"2026-02-02": 30.0} and storm["warning"] is None
+    assert not quiet["kpIsForecast"] and quiet["stormChances"] is None and "forecast of NOAA is missing" in quiet["warning"]
+    path = assumedFlightPath("MAD", "JFK", datetime(2026, 2, 2, 10))
+    for result, kpIndex in ((storm, 6.0), (quiet, 0.0)):
+        dose = computeFlightDose(path, wIndex=result["solarActivityIndex"], kpIndex=kpIndex, useLiveProtons=False, withComparisons=False)
+        assert result["galacticDose"] == pytest.approx(dose.galacticDose, rel=largestDifference)
+    past = siteCalculator(clock=datetime(2026, 2, 2, tzinfo=timezone.utc), **route, time="2026-02-01T04:00", forecast=forecast)
+    assert "follows the forecast of NOAA" in past["warning"] and past["stormChances"] is None
+    assert siteCalculator(**route, time="2026-02-20T10:00", forecast=forecast)["warning"] is None
 
 
 def testUpdateKeepsEarlierDataOfFailedSources(monkeypatch):

@@ -245,7 +245,7 @@ def testMissingSpaceWeatherGivesAnEstimateAndAWarning(monkeypatch):
     def refuse(*arguments):
         """A source that does not answer."""
         raise spaceWeather.SpaceWeatherError("no answer")
-    for module, name in ((spaceWeather, "ouluCounts"), (calculator, "ouluCounts"), (calculator, "kpIndices"), (calculator, "goesProtons")):
+    for module, name in ((spaceWeather, "ouluCounts"), (calculator, "ouluCounts"), (calculator, "kpIndices"), (calculator, "goesProtons"), (calculator, "stormForecast")):
         monkeypatch.setattr(module, name, refuse)
     now = pd.Timestamp.now(tz="UTC").floor("1h")
     path = assumedFlightPath("MAD", "JFK", (now - pd.Timedelta(hours=20)).to_pydatetime())
@@ -263,3 +263,43 @@ def testMissingSpaceWeatherGivesAnEstimateAndAWarning(monkeypatch):
         monkeypatch.setattr(calculator, "goesProtons", lambda: protonsUntil(now - pd.Timedelta(hours=hoursAgo)))
         dose = computeFlightDose(path, wIndex=70.0, kpIndex=1.0, withComparisons=False)
         assert dose.solarDose == solarDose and (dose.warning is None if text is None else text in dose.warning)
+
+
+def testFutureFlightFollowsTheForecast(monkeypatch):
+    """A future flight takes Kp and the chance of a solar storm from the forecast of NOAA. Without a forecast it has a warning, and beyond it a note."""
+    from aircrewdose import calculator
+    from aircrewdose.report import resultDictionary
+    now = pd.Timestamp.now(tz="UTC").floor("3h")
+    hours = pd.date_range(now - pd.Timedelta(days=7), now + pd.Timedelta(days=3), freq="3h")
+    chances = {f"{day:%Y-%m-%d}": 30.0 for day in pd.date_range(now.floor("D"), periods=4)}
+    monkeypatch.setattr(calculator, "stormForecast", lambda: spaceWeather.StormForecast(pd.Series(6.0, index=hours), chances))
+    monkeypatch.setattr(calculator, "kpIndices", lambda times: np.full(len(times), np.nan))
+
+    def doseIn(hoursAhead, kpIndex=None):
+        """Dose of a flight that starts some hours from now."""
+        return computeFlightDose(assumedFlightPath("MAD", "JFK", (now + pd.Timedelta(hours=hoursAhead)).to_pydatetime()), wIndex=70.0, kpIndex=kpIndex, withComparisons=False)
+    storm, quiet = doseIn(30), doseIn(30, kpIndex=0.0)
+    assert storm.kpIsForecast and not quiet.kpIsForecast and storm.warning is None and storm.solarDose is None
+    assert storm.galacticDose > 1.01 * quiet.galacticDose and storm.galacticDose == pytest.approx(doseIn(30, kpIndex=6.0).galacticDose)
+    assert set(storm.stormChances.values()) == {30.0} and resultDictionary(storm)["highestKp"] == 6.0
+    later = doseIn(24 * 20)
+    assert not later.kpIsForecast and later.stormChances is None and later.warning is None and any("quiet field" in note for note in later.notes)
+
+    def refuse():
+        """A forecast that cannot be read."""
+        raise spaceWeather.SpaceWeatherError("no answer")
+    monkeypatch.setattr(calculator, "stormForecast", refuse)
+    assert "forecast of NOAA is missing" in doseIn(30).warning and doseIn(30).galacticDose == pytest.approx(quiet.galacticDose)
+
+
+def testForecastFilesAreRead(monkeypatch):
+    """The two files of NOAA give Kp at the right hours and the chances by day, and another form is refused as an unreadable source."""
+    files = {"noaa-planetary-k-index-forecast.json": '[{"time_tag":"2027-01-02T21:00:00","kp":3.33,"observed":"estimated","noaa_scale":null},{"time_tag":"2027-01-03T00:00:00","kp":5.67,"observed":"predicted","noaa_scale":"G2"}]',
+             "noaa-scales.json": '{"0":{"DateStamp":"2027-01-02","S":{"Scale":"0","Prob":null}},"1":{"DateStamp":"2027-01-02","S":{"Scale":null,"Prob":"1"}},"2":{"DateStamp":"2027-01-03","S":{"Scale":null,"Prob":"25"}}}'}
+    monkeypatch.setattr(spaceWeather, "download", lambda address, parameters=None: files[address.rsplit("/", 1)[1]])
+    forecast = spaceWeather.stormForecast()
+    kp = spaceWeather.forecastKpIndices(forecast, [pd.Timestamp(time, tz="UTC").to_pydatetime() for time in ("2027-01-02T23:59", "2027-01-03T02:10", "2027-01-03T03:00")])
+    assert np.allclose(kp, [3.33, 5.67, np.nan], equal_nan=True) and forecast.stormChances == {"2027-01-02": 1.0, "2027-01-03": 25.0}
+    files["noaa-scales.json"] = '{"message":"moved"}'
+    with pytest.raises(spaceWeather.SpaceWeatherError):
+        spaceWeather.stormForecast()

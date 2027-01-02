@@ -10,8 +10,8 @@ from .geomagnetism import quietCutoffRigidity, stormCutoffRigidity
 from .pilot import Pilot
 from .standardCodes import otherCodeDoses
 from .solarParticleDose import eventHours, hourlySpectra, solarDoseRate
-from .spaceWeather import (SolarActivity, SpaceWeatherError, archivedProtons, goesArchiveStart, goesProtons, kpIndices,
-                           meanWIndex, ouluCounts, ouluSurveyCountRate, solarActivity, solarCycleYears, solarMaximumYears, solarMinimumYears)
+from .spaceWeather import (SolarActivity, SpaceWeatherError, archivedProtons, forecastKpIndices, goesArchiveStart, goesProtons, kpIndices, meanWIndex,
+                           ouluCounts, ouluSurveyCountRate, solarActivity, solarCycleYears, solarMaximumYears, solarMinimumYears, stormForecast)
 
 # Relative standard uncertainty of a route dose: spread of 11 codes around their median, 11 % for the effective dose
 # (EURADOS Report 2012-03, section 4, key bottollier2012).
@@ -24,7 +24,8 @@ class FlightDose:
     flight), ambientDose the galactic ambient dose equivalent H*(10) (µSv), and profile a table with one row per time step. The table
     holds the time, position, altitude (feet), cutoff rigidity (GV), Kp and dose rates (µSv/h). solarCycleDoses holds the galactic dose (µSv) of the same path at
     the mean activity of solar minima, of two whole cycles and of solar maxima, in a quiet geomagnetic field, and standardCodes the predictions of other codes (standardCodes.py). The columns
-    neutronsDoseRate and so on of the profile split the galactic dose rate by particle. warning says what was estimated because its data have not arrived yet, or is None."""
+    neutronsDoseRate and so on of the profile split the galactic dose rate by particle. kpIsForecast says whether a Kp comes from the forecast of NOAA, and stormChances holds
+    its chance (%) of a solar radiation storm on each day of a future flight (None without one). warning says what was estimated because its data have not arrived yet, or is None."""
     galacticDose: float
     solarDose: float | None
     ambientDose: float
@@ -37,6 +38,8 @@ class FlightDose:
     standardCodes: list | None
     notes: list = field(default_factory=list)
     warning: str | None = None
+    kpIsForecast: bool = False
+    stormChances: dict | None = None
 
     @property
     def effectiveDose(self):
@@ -72,9 +75,11 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
     notes, estimates = [], []
     sampleTimes = path.sampleTimes
     middleTime = sampleTimes[len(sampleTimes) // 2]
+    now = datetime.now(timezone.utc)
     activity = solarActivity(middleTime) if wIndex is None else SolarActivity(float(wIndex), "given by the user")
     if activity.isMissing:
         estimates.append("solar activity is the mean of the last 27 days")
+    isForecast, forecast = np.zeros(len(sampleTimes), dtype=bool), None
     if kpIndex is not None:
         kpValues = np.full(len(sampleTimes), float(kpIndex))
     else:
@@ -84,10 +89,21 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
             kpValues = np.full(len(sampleTimes), np.nan)
             notes.append(str(problem))
         if np.isnan(kpValues).any():
-            now = datetime.now(timezone.utc)
-            if any(isUnknown and now - timedelta(days=recentDays) < time <= now for time, isUnknown in zip(sampleTimes, np.isnan(kpValues))):
+            forecast = forecastFor(sampleTimes, now)
+            if forecast:
+                predicted = forecastKpIndices(forecast, sampleTimes)
+                isForecast = np.isnan(kpValues) & ~np.isnan(predicted)
+                kpValues = np.where(isForecast, predicted, kpValues)
+            isUnknown, isPast = np.isnan(kpValues), np.array([time <= now for time in sampleTimes])
+            isRecent = np.array([now - timedelta(days=recentDays) < time <= now for time in sampleTimes])
+            isSoon = np.array([now < time <= now + timedelta(days=forecastExpected) for time in sampleTimes])
+            if (isForecast & isPast).any():
+                estimates.append("the magnetic field follows the forecast of NOAA, because its index Kp is missing")
+            if (isUnknown & isRecent).any():
                 estimates.append("the magnetic field is assumed to be quiet, because its index Kp is missing")
-            else:
+            elif (isUnknown & isSoon).any():
+                estimates.append("the magnetic field is assumed to be quiet, because the forecast of NOAA is missing")
+            elif isUnknown.any():
                 notes.append("The geomagnetic index Kp is unknown for part of the flight, and a quiet field is assumed there.")
     if pilot.isOutsideSimulatedSizes:
         notes.append("The height and weight are outside the range of the simulated bodies, so the size correction is an extrapolation.")
@@ -96,6 +112,11 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
     cutoffRigidity = stormCutoffRigidity(quietCutoff, np.nan_to_num(kpValues, nan=0.0))
     geometry = freeAirGeometry if aircraftMass is None else cockpitGeometry(aircraftMass)
     doseRates = galacticDoseRates(activity.wIndex, cutoffRigidity, path.altitude, geometry)
+    stormChances = None
+    if useLiveProtons and sampleTimes[0] > now:
+        forecast = forecast or forecastFor(sampleTimes, now)
+        days = sorted({f"{time:%Y-%m-%d}" for time in sampleTimes})
+        stormChances = {day: forecast.stormChances[day] for day in days if day in forecast.stormChances} or None if forecast else None
     solarRates, solarNote, solarEstimate = solarParticleRates(path, sampleTimes, cutoffRigidity) if useLiveProtons else (None, None, None)
     if solarEstimate:
         estimates.append(solarEstimate)
@@ -112,7 +133,8 @@ def computeFlightDose(path, pilot=Pilot(), aircraftMass=defaultAircraftMass, wIn
                       speciesDoses={name: integrateOverFlight(doseRates[name], path.elapsedTime) for name in speciesNames},
                       solarActivity=activity, profile=profile, pathDescription=path.description, pilot=pilot,
                       solarCycleDoses=cycleDoses(path, quietCutoff, geometry) if withComparisons else None,
-                      standardCodes=standardCodeDoses(path, activity.wIndex, cutoffRigidity) if withComparisons else None, notes=notes, warning=warningText(estimates))
+                      standardCodes=standardCodeDoses(path, activity.wIndex, cutoffRigidity) if withComparisons else None, notes=notes, warning=warningText(estimates),
+                      kpIsForecast=bool(isForecast.any()), stormChances=stormChances)
 
 
 coarseStep = 4  # every fourth point of the path (8 minutes) is enough for the comparison doses, tests/test_models.py
@@ -155,7 +177,19 @@ def warningText(estimates):
 
 longestHold = 24  # Placeholder: hours that the last proton measurement is used for when later ones are missing
 recentDays = 4    # Placeholder: days for which missing data can still arrive; the archive of protons appears with a delay
+forecastReach = 4     # days after which NOAA's three-day forecast has certainly ended
+forecastExpected = 2  # Placeholder: days ahead for which a forecast must exist even when the record of the web site is a day old
 notIncluded = "the dose from solar particles is not included"
+
+
+def forecastFor(sampleTimes, now):
+    """The StormForecast for a flight, or None when it cannot cover the flight (list of datetimes) or cannot be read."""
+    if sampleTimes[-1] < now - timedelta(days=recentDays) or sampleTimes[0] > now + timedelta(days=forecastReach):
+        return None
+    try:
+        return stormForecast()
+    except SpaceWeatherError:
+        return None
 
 
 def solarParticleRates(path, sampleTimes, cutoffRigidity):
@@ -165,7 +199,7 @@ def solarParticleRates(path, sampleTimes, cutoffRigidity):
     The rates are None when the protons cannot be assessed."""
     now = datetime.now(timezone.utc)
     if sampleTimes[0] > now:
-        return None, "Solar particle events cannot be predicted, so the result of this future flight does not include them.", None
+        return None, "The dose of a solar particle event cannot be predicted, so the result of this future flight does not include one.", None
     if sampleTimes[0] < goesArchiveStart:
         return None, f"The solar particle dose was not assessed: the proton archive in use starts on {goesArchiveStart:%Y-%m-%d}.", None
     isLive, isRecent = sampleTimes[0] >= now - timedelta(days=7), sampleTimes[-1] >= now - timedelta(days=recentDays)

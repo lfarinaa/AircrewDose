@@ -97,10 +97,17 @@ Recent measurements can be missing because they are not published yet or a sourc
 | Missing data | Estimate |
 |---|---|
 | solar activity | the mean of the last 27 days (one rotation of the Sun) |
-| Kp | a quiet magnetic field, which makes the dose of a flight during a magnetic storm too low |
+| Kp | the value in the forecast of the United States agency NOAA; without one, a quiet magnetic field, which makes the dose of a flight during a magnetic storm too low |
 | solar protons | the last measurement, for up to 24 hours; after that the dose from solar particles is left out |
 
-The solar activity comes from the end of PARMA's table when the installed version cannot read the Oulu monitor. Old gaps that will not be filled give a note instead of the warning. Future flights use the mean activity as a forecast and have no solar particle dose.
+The solar activity comes from the end of PARMA's table when the installed version cannot read the Oulu monitor. Old gaps that will not be filled give a note instead of the warning.
+
+### Flights in the future
+- **Solar activity** is the mean of the last 27 days.
+- **Kp** comes from NOAA's forecast, which gives a value for every three hours of about the next three days. It matters from Kp = 5 on: a storm then raises the dose from Madrid to New York by about 3 %. For later flights a quiet field is assumed, and a note says so. If the forecast is missing for a flight in the next two days, the red warning appears.
+- **Solar particles** have no dose, because it cannot be predicted. The result shows NOAA's chance of a solar radiation storm of level S1 or stronger on the day of the flight. This level refers to protons above 10 MeV, and most of these storms add no dose at flight altitude.
+
+The values of CARI-7A do not use the forecast.
 
 ## The person
 The effective dose is defined for a reference person, and it is the quantity of the legal limits. The calculator therefore never changes it with personal data.

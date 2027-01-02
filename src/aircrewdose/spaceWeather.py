@@ -1,5 +1,5 @@
 """Space weather for the time of a flight: solar activity from the Oulu neutron monitor, geomagnetic activity (Kp) from GFZ
-Potsdam, and solar protons from the GOES satellites."""
+Potsdam, solar protons from the GOES satellites, and the three-day forecast of NOAA."""
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -21,6 +21,7 @@ from .paths import cacheFolder, parmaFolder
 neutronMonitorAddress = "https://www.nmdb.eu/nest/draw_graph.php"  # Neutron Monitor Database (NMDB), non-commercial use
 kpAddress = "https://kp.gfz.de/app/json/"  # GFZ Potsdam, CC BY 4.0 (Matzka et al. 2021, https://doi.org/10.1029/2020SW002641)
 goesAddress = "https://services.swpc.noaa.gov/json/goes/primary/"  # United States National Oceanic and Atmospheric Administration
+forecastAddress = "https://services.swpc.noaa.gov/products/"  # three-day forecast of the same agency
 # Reprocessed GOES proton archive (SGPS level 2, 5-minute means), United States National Centers for Environmental Information
 goesArchiveAddress = "https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/goes19/l2/data/sgps-l2-avg5m/"
 goesArchiveStart = datetime(2025, 4, 7, tzinfo=timezone.utc)  # GOES-19 became the primary satellite, https://www.swpc.noaa.gov
@@ -219,6 +220,31 @@ def kpIndices(times):
     kpValues = np.where(positions >= 0, kpSeries.to_numpy()[np.maximum(positions, 0)], np.nan)
     tooLate = requested >= kpSeries.index[-1] + pd.Timedelta(hours=3)  # Kp is a 3-hour index
     return np.where(tooLate, np.nan, kpValues)
+
+
+@dataclass
+class StormForecast:
+    """NOAA's forecast of the next three days. kp holds the Kp index (Series, 0 to 9, indexed by the start of the 3-hour intervals in Coordinated Universal Time; it
+    starts some days back with observed values), and stormChances the chance (%) of a solar radiation storm of level S1 or stronger on each day (dictionary from the date)."""
+    kp: pd.Series
+    stormChances: dict
+
+
+def stormForecast():
+    """The present StormForecast. The files are the same for every flight, so the service does not learn the time of a flight."""
+    try:
+        rows = pd.read_json(StringIO(download(forecastAddress + "noaa-planetary-k-index-forecast.json")), convert_dates=False)
+        days = pd.read_json(StringIO(download(forecastAddress + "noaa-scales.json")), typ="series", convert_dates=False)
+        kp = pd.Series(rows["kp"].to_numpy(dtype=float), index=pd.to_datetime(rows["time_tag"], utc=True)).sort_index()
+        chances = {day["DateStamp"]: float(day["S"]["Prob"]) for day in days if day["S"]["Prob"] is not None}
+    except (ValueError, KeyError, TypeError) as problem:
+        raise SpaceWeatherError(f"The forecast of NOAA has an unknown form: {problem}") from problem
+    return StormForecast(kp.resample("3h").first(), chances)
+
+
+def forecastKpIndices(forecast, times):
+    """Kp of a StormForecast at the given times (list of datetimes); not-a-number outside the forecast."""
+    return forecast.kp.reindex(pd.DatetimeIndex(times).floor("3h")).to_numpy()
 
 
 def goesProtons():

@@ -72,12 +72,25 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
 
   // ---- Space weather
 
-  const longestHold = 24, recentDays = 4; // Placeholder: hours that the last proton measurement is used for, and days for which missing data can still arrive (updateWeather.py, refreshedDays)
+  const longestHold = 24, recentDays = 4, forecastExpected = 2; // Placeholder: hours that the last proton measurement is used for, days for which missing data can still arrive (updateWeather.py, refreshedDays), and days ahead for which a forecast must exist
 
   /** Kp at a time, or null when it is unknown. */
   function kpAt(time) {
     const code = weather.kp.charCodeAt(Math.floor((time - parseDay(weather.kpStart)) / (3 * hourLength)));
     return code >= 48 && code <= 48 + 27 ? (code - 48) / 3 : null;
+  }
+
+  /** Kp at a time in the three-day forecast of NOAA, or null outside it. */
+  function forecastKpAt(time) {
+    if (!weather.kpForecast) return null;
+    const [start, values] = weather.kpForecast;
+    return values[Math.floor((time - Date.parse(start + "Z")) / (3 * hourLength))] ?? null;
+  }
+
+  /** NOAA's chance (%) of a solar radiation storm on each day of a future flight, or null. */
+  function stormChances(path, now) {
+    const chances = weather.stormChances || {}, days = [...new Set(path.map(point => formatDay(point.time)))].filter(day => day in chances);
+    return path[0].time > now && days.length ? Object.fromEntries(days.map(day => [day, chances[day]])) : null;
   }
 
   /** Solar activity index of a flight, the sentence that names its source, and whether it is an estimate for a past flight without data (spaceWeather.py, solarActivity). */
@@ -118,7 +131,7 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
   /** Solar particle dose rates along the path, or null when they cannot be assessed, a note or null, and for missing data that can still arrive the words for the warning. */
   function solarRates(path, storedCutoffs, now) {
     const start = parseDay(weather.protonStart), lastHour = weather.protonHours.length - 1, hourOf = time => Math.floor((time - start) / hourLength), last = hourOf(Math.min(path.at(-1).time, now));
-    if (path[0].time > now) return [null, "Solar particle events cannot be predicted, so the result of this future flight does not include them."];
+    if (path[0].time > now) return [null, "The dose of a solar particle event cannot be predicted, so the result of this future flight does not include one."];
     if (path[0].time < start) return [null, `The solar particle dose was not assessed: the proton archive in use starts on ${weather.protonStart}.`];
     const isMeasured = hour => hour <= lastHour && weather.protonHours[hour] !== "0";
     /** The hour itself or the last measured one before it, or -1 when that is more than longestHold hours earlier. */
@@ -260,10 +273,13 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
     const { points: path, description } = fields.pathCsv ? flownPath(fields.pathCsv) : assumedPath(fields);
     const middle = new Date(path[Math.floor(path.length / 2)].time), activity = solarActivity(middle.getTime(), now), estimates = [];
     const year = middle.getUTCFullYear() + Math.floor((middle.getTime() - Date.UTC(middle.getUTCFullYear(), 0, 1)) / dayLength) / 365.25;
-    const kps = path.map(point => point.time > now ? null : kpAt(point.time));
+    const measuredKps = path.map(point => point.time > now ? null : kpAt(point.time)), isCovered = path.at(-1).time >= now - recentDays * dayLength;
+    const kps = path.map((point, index) => measuredKps[index] ?? (isCovered ? forecastKpAt(point.time) : null)), isForecast = kps.map((kp, index) => kp !== null && measuredKps[index] === null);
     if (activity.isMissing) estimates.push("solar activity is the mean of the last 27 days");
     const kpRecordEnd = parseDay(weather.kpStart) + weather.kp.length * 3 * hourLength;
+    if (path.some((point, index) => isForecast[index] && point.time <= now)) estimates.push("the magnetic field follows the forecast of NOAA, because its index Kp is missing");
     if (path.some((point, index) => kps[index] === null && point.time <= now && point.time > Math.min(kpRecordEnd, now - recentDays * dayLength))) estimates.push("the magnetic field is assumed to be quiet, because its index Kp is missing");
+    else if (path.some((point, index) => kps[index] === null && point.time > now && point.time <= now + forecastExpected * dayLength)) estimates.push("the magnetic field is assumed to be quiet, because the forecast of NOAA is missing");
     else if (kps.includes(null)) notes.push("The geomagnetic index Kp is unknown for part of the flight, and a quiet field is assumed there.");
     if (person && person.isOutside) notes.push("The height and weight are outside the range of the simulated bodies, so the size correction is an extrapolation.");
     const quietCutoffs = path.map(point => quietCutoff(point.latitude, point.longitude, year)), cutoffRigidities = quietCutoffs.map((cutoff, index) => stormCutoff(cutoff, kps[index] ?? 0));
@@ -282,9 +298,9 @@ function createCalculator(models, weather, airports, tables, cutoffs) {
     const known = kps.filter(kp => kp !== null), solarOrZero = solar || path.map(() => 0);
     return { path: description, effectiveDose, galacticDose, uncertainty: models.modelUncertainty * galacticDose, solarDose, ambientDose: total(galactic, "ambientDose"), personalDose, sex: fields.sex || null,
       size: person && person.size, pregnant: Boolean(fields.pregnant), speciesDoses: Object.fromEntries(names.map(name => [name, total(galactic, name)])), solarActivityIndex: activity.wIndex, solarActivitySource: activity.source,
-      highestKp: known.length ? Math.max(...known) : null, notes, warning: warningText(estimates), solarCycleDoses: Object.fromEntries(Object.entries(models.cycleWIndices).map(([name, wIndex]) => [name, total(ratesAlong(wIndex, quietCutoffs, aircraft), "effectiveDose")])),
+      highestKp: known.length ? Math.max(...known) : null, kpIsForecast: isForecast.includes(true), stormChances: stormChances(path, now), notes, warning: warningText(estimates), solarCycleDoses: Object.fromEntries(Object.entries(models.cycleWIndices).map(([name, wIndex]) => [name, total(ratesAlong(wIndex, quietCutoffs, aircraft), "effectiveDose")])),
       standardCodes: [{ name: "This calculator (PARMA 4), outside the aircraft", effectiveDose: total(outside, "effectiveDose"), ambientDose: total(outside, "ambientDose"), note: "It covers the galactic part, as the codes below do." },
-        ...cariDoses(path, integrate, quietCutoffs, kps), ...publishedDoses(path)],
+        ...cariDoses(path, integrate, quietCutoffs, measuredKps), ...publishedDoses(path)],
       profile: { speciesRates: Object.fromEntries(names.map(name => [name, galactic.map(rate => rate[name])])), solarRate: solarOrZero, hours: path.map(point => point.elapsed / 60), latitude: path.map(point => point.latitude),
         longitude: path.map(point => point.longitude), altitude: path.map(point => point.altitude), doseRate: galactic.map((rate, index) => rate.effectiveDose + solarOrZero[index]) } };
   };
