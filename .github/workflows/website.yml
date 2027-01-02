@@ -1,8 +1,8 @@
-# Publishes the web site version on GitHub Pages, and refreshes its space weather record, about every hour when GitHub starts the scheduled runs. Pages has to be set to "GitHub Actions" in the settings.
+# Publishes the web site version on GitHub Pages, and refreshes its space weather record once a day. Pages has to be set to "GitHub Actions" in the settings.
 name: website
 on:
   schedule:
-    - cron: "8,23,38,53 * * * *"  # GitHub leaves out many scheduled runs, so more are asked for than needed
+    - cron: "23 3,6,9,12 * * *"  # UTC. GitHub delays or leaves out scheduled runs, so there are four attempts; those after the first complete update stop early
   workflow_dispatch:
   push:
     branches: [main]
@@ -24,7 +24,7 @@ jobs:
         id: pages
       # the published record is extended; without one, the record of the repository, because the archive refuses hundreds of requests at once
       - run: curl -sSf --retry 3 -o website/site/data/weather.json "${{ steps.pages.outputs.base_url }}/data/weather.json" || cp website/startingWeather.json website/site/data/weather.json
-      # a scheduled run stops here when the record is complete and younger than 50 minutes
+      # a scheduled run stops here when the record is complete and younger than 12 hours, which is more than the time between the first and the last attempt of a day
       - id: age
         if: github.event_name == 'schedule'
         run: |
@@ -33,7 +33,7 @@ jobs:
           from datetime import datetime, timedelta, timezone
           record = json.load(open("website/site/data/weather.json"))
           age = datetime.now(timezone.utc) - datetime.fromisoformat(record["updated"]).replace(tzinfo=timezone.utc)
-          print("isCurrent=" + str(age < timedelta(minutes=50) and not record.get("failedSources")).lower())
+          print("isCurrent=" + str(age < timedelta(hours=12) and not record.get("failedSources")).lower())
           END
       - uses: actions/setup-python@v7
         if: steps.age.outputs.isCurrent != 'true'
